@@ -1,0 +1,19 @@
+# data wajah dan database: JANGAN di-commit
+data/*
+!data/README.md
+*.db
+*.sqlite3
+reports/cache/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# rahasia
+.env
+
+
+# OS
+.DS_Store

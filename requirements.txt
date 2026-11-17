@@ -1,0 +1,17 @@
+# Python 3.11. Setelah semua jalan, kunci versi: pip freeze > requirements.lock.txt
+deepface
+tf-keras
+tensorflow
+opencv-python
+numpy
+fastapi
+uvicorn[standard]
+python-multipart
+python-dotenv
+itsdangerous
+bcrypt
+openpyxl
+pandas
+matplotlib
+pytest
+httpx
