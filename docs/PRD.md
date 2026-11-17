@@ -1,8 +1,10 @@
-# PRD: Sistem Absensi Wajah Berbasis Web (Open-Set Face Recognition) — v2
+# PRD: Sistem Absensi Wajah Berbasis Web (Open-Set Face Recognition) — v2.1
 
 > Acuan utama pengembangan. Baca seluruh dokumen sebelum menulis kode.
 > v2 menyamakan PRD dengan proposal PKM-AI final (4 anggota, sumber probe unknown, protokol evaluasi, kriteria keberhasilan).
 > Jika PRD ini bertentangan dengan proposal, proposal yang berlaku; tanyakan ke developer sebelum mengubah perilaku.
+> **v2.1** menambahkan keputusan developer setelah peninjauan PRD; semuanya ditandai **"Keputusan v2.1"** di bagian terkait.
+> Jika desain di `docs/design/*.png` berbeda dengan PRD, **PRD yang menang** (lihat §12).
 
 ## 1. Ringkasan
 
@@ -35,6 +37,7 @@ Aturan kerja pengembangan:
 ## 3. Lingkungan Pengembangan
 
 - PC **Windows** (x64), hanya CPU, tanpa GPU. Git Bash dan PowerShell tersedia.
+- **Keputusan v2.1 (mesin):** satu-satunya mesin pengembangan adalah PC Windows ini; tidak ada dukungan macOS/Apple Silicon. Spesifikasi (dicatat untuk README dan laporan): AMD Ryzen 7 9800X3D (8 core, 16 thread), RAM 32 GB, Windows 11 Pro 64-bit; seluruh inferensi di CPU tanpa akselerasi GPU.
 - **Python 3.11** (`py -3.11`), virtual environment `.venv`; panggil `.venv/Scripts/python` secara langsung.
 - Gunakan `pathlib` dan path relatif terhadap root proyek; buka file teks dengan `encoding="utf-8"`.
 - Jika instalasi TensorFlow gagal karena path terlalu panjang, aktifkan Windows Long Paths atau pindahkan proyek ke path yang lebih pendek; jika gagal memuat DLL, pasang Microsoft Visual C++ Redistributable terbaru.
@@ -49,7 +52,7 @@ Aturan kerja pengembangan:
 | Perhitungan | NumPy |
 | Database | SQLite dengan modul bawaan `sqlite3` (tanpa ORM, agar SQL-nya terlihat dan mudah dipelajari) |
 | Frontend | HTML, CSS, dan JavaScript biasa di `app/static/`, disajikan oleh FastAPI (satu origin, tanpa CORS, tanpa framework) |
-| Autentikasi | Satu akun admin, password di-hash dengan bcrypt, session cookie bertanda tangan (itsdangerous) |
+| Autentikasi | Satu akun admin, password di-hash dengan bcrypt, session cookie bertanda tangan (itsdangerous). **Keputusan v2.1:** cookie `httponly` dan `SameSite=Lax`; proteksi CSRF penuh di luar cakupan karena aplikasi berjalan lokal (catat di README). |
 | Export | CSV (modul `csv`) dan XLSX (openpyxl) |
 | Evaluasi | pandas + matplotlib |
 | Testing | pytest + httpx |
@@ -82,9 +85,15 @@ Aturan pengenalan:
 2. Tidak ada wajah → status `no_face`. Lebih dari satu wajah → proses wajah dengan bounding box terbesar.
 3. Jarak = cosine distance (1 − cosine similarity). Jarak ke seorang anggota = **jarak minimum** ke seluruh embedding galerinya (pembanding: rata-rata 3 jarak terkecil, `top3`). Cocok hanya jika `jarak < threshold`.
 4. **Konfirmasi multi-frame:** penghitung bertambah jika kandidat sama dengan frame sebelumnya, kembali ke 1 jika kandidat berganti, kembali ke 0 jika `unknown` atau `no_face`. Absensi dicatat saat penghitung mencapai N (default 3).
+   - **Keputusan v2.1 (penghitung global):** penghitung konfirmasi bersifat global untuk server (satu kiosk saja), bukan per klien. Tulis ini sebagai asumsi di README.
+   - **Keputusan v2.1 (event unknown):** satu event per *rangkaian* unknown. Event dicatat saat unknown muncul `CONFIRM_FRAMES` (3) frame berturut-turut, dengan `nearest_distance` = jarak terkecil selama rangkaian itu. Event berikutnya baru boleh dicatat setelah rangkaian terputus, yaitu ada frame `no_face` atau seorang anggota dikenali (`confirming`/`recognized`).
 5. Satu orang hanya tercatat satu kali per sesi (UNIQUE di DB + cek di logika). Anggota yang sudah tercatat tetap ditampilkan namanya.
 6. Model dimuat satu kali saat server start (FastAPI lifespan, warm-up), bukan setiap request. Galeri dimuat ke memori dan di-refresh setelah registrasi atau penghapusan.
-7. Respons `/api/recognize`: `{status: "recognized"|"confirming"|"unknown"|"no_face"|"no_session", name?, nim?, distance?, threshold, count?, recorded?, latency_ms}`.
+   - **Keputusan v2.1 (blocking):** endpoint yang memanggil DeepFace ditulis sebagai `def` biasa (bukan `async def`) agar dijalankan di threadpool dan tidak memblokir event loop. Untuk uji kiosk, jalankan server **tanpa** `--reload`; `--reload` hanya saat mengubah frontend (reload memuat ulang model TensorFlow).
+7. Respons `/api/recognize`: `{status: "recognized"|"confirming"|"unknown"|"no_face"|"no_session", name?, nim?, distance?, threshold, count?, recorded?, already_recorded?, latency_ms}`.
+   - **Keputusan v2.1 (arti status):**
+     - `confirming` = kandidat cocok, `count < CONFIRM_FRAMES`.
+     - `recognized` = `count` sudah mencapai `CONFIRM_FRAMES`. `recorded=true` hanya disertakan pada frame saat absensi baru di-insert; `already_recorded=true` jika anggota itu sudah tercatat di sesi ini.
 
 ## 6. Dataset
 
@@ -124,12 +133,16 @@ app.db                         # database SQLite (gitignored)
 ### F3. Sesi, log absensi, dan export
 - Admin membuka dan menutup sesi (nama mata kuliah/pertemuan, waktu mulai, waktu selesai); maksimal satu sesi terbuka.
 - Absensi dicatat dengan sesi, orang, waktu, dan jarak.
-- Event unknown dicatat (waktu dan jarak terdekat) **tanpa foto**.
+- Event unknown dicatat (waktu dan jarak terdekat) **tanpa foto**, satu event per rangkaian unknown (aturan di §5 butir 4, Keputusan v2.1).
+- **Keputusan v2.1 (nama sesi):** nama sesi cukup satu teks bebas, mis. "Kecerdasan Buatan – Pertemuan 7". Tidak ada kolom mata kuliah atau ruang; skema tetap 5 tabel.
 - Export rekap per sesi ke CSV dan XLSX (anggota yang tidak hadir ikut tercantum).
 
 ### F4. Login dan dashboard admin
 - Login satu akun admin; seluruh halaman dan endpoint admin tidak dapat diakses tanpa login.
 - Dashboard: sesi aktif (buka/tutup), rekap kehadiran, daftar orang terdaftar (jumlah foto, tanggal daftar, hapus, registrasi ulang), log unknown, tombol export, konfigurasi aktif (model, detector, threshold, strategi galeri).
+- **Keputusan v2.1 (menu sidebar):** Dashboard, Sesi Absensi, Registrasi Wajah (memuat daftar anggota + hapus/registrasi ulang), Rekap Kehadiran, Log Unknown. Tidak ada menu Anggota, Evaluasi Model, dan Pengaturan. Rute halaman untuk Sesi Absensi dan Log Unknown belum ditetapkan di §9; tanyakan dulu saat Prompt 11.
+- **Keputusan v2.1 (konfigurasi):** konfigurasi model hanya ditampilkan (read-only dari `.env`); tidak ada tombol "Ubah konfigurasi".
+- **Keputusan v2.1 (aktivitas):** panel "Absensi Terbaru" diambil dari tabel `attendance` saja.
 
 ### F5. Evaluasi (script, wajib — inti nilai akademis)
 - `scripts/evaluate.py --model --detector --strategy`.
@@ -141,13 +154,18 @@ app.db                         # database SQLite (gitignored)
 - 4 konfigurasi: {Facenet512, ArcFace} × {opencv atau yunet, retinaface}.
 - Keluaran di `reports/`: CSV per konfigurasi, grafik FAR/FRR terhadap threshold, confusion matrix pada threshold EER, dan `summary.csv` (model, detector, strategi, n_known, n_unknown, threshold_eer, eer, far, frr, threshold_far_min, far_min, frr_at_far_min, latency_mean, latency_sd).
 - Konfigurasi final = EER terendah di antara konfigurasi dengan latensi rata-rata < 1,5 detik; threshold EER-nya dipakai di `.env`.
+- **Keputusan v2.1 (retinaface):** `retinaface` tetap dijalankan sebagai pembanding walaupun kemungkinan gugur karena latensi; itu temuan yang sah untuk laporan.
+- **Keputusan v2.1 (Keterbatasan evaluasi):** dicatat sebagai bagian "Keterbatasan" yang masuk ke `docs/HASIL_UNTUK_LAPORAN.md`:
+  1. Probe dikenal sedikit (±4 anggota × ≥10 foto), sehingga EER kasar.
+  2. Threshold dipilih dan dilaporkan pada data yang sama (tanpa data uji terpisah).
+  3. Evaluasi per foto, bukan per konfirmasi 3 frame, sehingga FAR/FRR sistem nyata dapat berbeda.
 
 ## 8. Konfigurasi Model Awal
 
 | Parameter | Nilai awal | Catatan |
 |---|---|---|
 | Model | Facenet512 | Alternatif ArcFace; final dari F5 |
-| Detector | `opencv` (atau `yunet`) | Cepat di CPU; pembanding `retinaface` |
+| Detector | `opencv` (atau `yunet`) | Cepat di CPU; pembanding `retinaface`. **Keputusan v2.1:** aplikasi mulai dengan `opencv`. Saat Prompt 3, cek apakah `yunet` didukung DeepFace yang terpasang; jika ya, bandingkan singkat dan beri rekomendasi, tetapi jangan mengganti tanpa bertanya. |
 | Metric | cosine | |
 | Threshold | Bawaan DeepFace: Facenet512 0,30; ArcFace 0,68 | Diganti hasil F5 |
 | Strategi galeri | `min` | Pembanding `top3` |
@@ -217,6 +235,14 @@ presensi-wajah/
 
 Acuan: `docs/design/1_Halaman_Absensi_Kiosk.png`, `2_Dashboard_Admin.png`, `3_Registrasi_Wajah.png`, `4_Rekap_Kehadiran.png`.
 Gaya: header putih, sidebar admin biru `#1572C4`, kartu peran `#0B2742`, aksen oranye (`#B35A00` teks/tombol, `#F28C00` dekorasi), latar `#F4F5F7`, kartu putih ber-border `#E3E6EA`, font Open Sans. Nama produk "PresensiWajah"; jangan pakai logo atau nama BINUSMAYA.
+
+**Keputusan v2.1 (desain vs PRD):** PRD yang menang. Ikuti tampilan dan warna gambar, dengan pengecualian:
+- Kartu peran hanya menampilkan "Admin", tanpa tombol GANTI. Tidak ada lonceng notifikasi.
+- Menu sidebar sesuai §7 F4 (tanpa Anggota, Evaluasi Model, Pengaturan).
+- Konfigurasi model read-only; tanpa tombol "Ubah konfigurasi".
+- Tanpa filter mata kuliah dan ruang; nama sesi satu teks bebas. Skema tetap 5 tabel.
+- "Aktivitas Terbaru" diganti "Absensi Terbaru" dari tabel `attendance`.
+- Data pribadi (nama/NIM) di gambar desain dianggap aman karena repo bersifat privat.
 
 ## 13. Di Luar Cakupan Versi 1
 
