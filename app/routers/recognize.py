@@ -121,7 +121,7 @@ def _process_frame(state: RecognitionState, conn: sqlite3.Connection, image_byte
 
     if person is None:  # unknown (or a person deleted since the gallery was loaded)
         state.counter.update(None)
-        response = {"status": "unknown", "threshold": threshold}
+        response = {"status": "unknown", "threshold": threshold, "area": face["area"]}
         if nearest is not None:  # None only when the gallery is empty
             response["distance"] = nearest
             event_distance = state.unknown_tracker.update_unknown(nearest)
@@ -143,6 +143,7 @@ def _process_frame(state: RecognitionState, conn: sqlite3.Connection, image_byte
         "distance": nearest,
         "threshold": threshold,
         "count": count,
+        "area": face["area"],  # face position in the sent frame (pixels), for the kiosk's box; no image data
     }
     if count < state.counter.required:
         return response
@@ -184,12 +185,23 @@ def recognize(request: Request, frame: UploadFile = File(...)) -> dict:
 
 @router.get("/api/kiosk/today")
 def kiosk_today(request: Request) -> dict:
-    """Who is already recorded in the open session (name, NIM, time)."""
-    conn = connect(request.app.state.recognition.settings.db_path)
+    """Kiosk data: the open session, who is recorded, every member's status, and the active config.
+
+    `attendees` = recorded people (name, NIM, time). `members` = all registered people in registration
+    order with their time (null = not present yet); names only, no NIM. `config` is what the kiosk shows.
+    """
+    settings = request.app.state.recognition.settings
+    config = {
+        "model": settings.model_name,
+        "detector": settings.detector_backend,
+        "threshold": settings.threshold,
+        "confirm_frames": settings.confirm_frames,
+    }
+    conn = connect(settings.db_path)
     try:
         session = _open_session(conn)
         if session is None:
-            return {"session": None, "attendees": []}
+            return {"session": None, "attendees": [], "members": [], "config": config}
         rows = conn.execute(
             """
             SELECT p.name, p.nim, a.timestamp
@@ -199,11 +211,23 @@ def kiosk_today(request: Request) -> dict:
             """,
             (session["id"],),
         ).fetchall()
+        member_rows = conn.execute(
+            """
+            SELECT p.name, a.timestamp
+            FROM persons p LEFT JOIN attendance a ON a.person_id = p.id AND a.session_id = ?
+            ORDER BY p.id
+            """,
+            (session["id"],),
+        ).fetchall()
     finally:
         conn.close()
     return {
         "session": {"id": session["id"], "name": session["name"], "started_at": session["started_at"]},
         "attendees": [{"name": r["name"], "nim": r["nim"], "time": r["timestamp"][11:19]} for r in rows],
+        "members": [
+            {"name": r["name"], "time": r["timestamp"][11:19] if r["timestamp"] else None} for r in member_rows
+        ],
+        "config": config,
     }
 
 

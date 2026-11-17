@@ -276,7 +276,51 @@ def test_unknown_events_table_has_no_photo_column(client, db_path):
 # ---- kiosk/today ------------------------------------------------------------------------------
 
 def test_kiosk_today_without_session(client):
-    assert client.get("/api/kiosk/today").json() == {"session": None, "attendees": []}
+    body = client.get("/api/kiosk/today").json()
+    assert body["session"] is None
+    assert body["attendees"] == [] and body["members"] == []
+    # The kiosk still needs the config (threshold, model) to render before a session is opened.
+    assert body["config"] == {"model": "Facenet512", "detector": "opencv", "threshold": 0.30, "confirm_frames": 3}
+
+
+def test_kiosk_today_members_lists_everyone_with_time_or_null(client, fake_engine, session):
+    before = client.get("/api/kiosk/today").json()
+    assert before["members"] == [{"name": "Ani", "time": None}, {"name": "Budi", "time": None}]
+
+    for _ in range(3):
+        send(client, fake_engine, [face(B)])
+    after = client.get("/api/kiosk/today").json()
+
+    assert [m["name"] for m in after["members"]] == ["Ani", "Budi"]  # registration order, not attendance order
+    assert after["members"][0]["time"] is None
+    assert re.fullmatch(r"\d{2}:\d{2}:\d{2}", after["members"][1]["time"])
+    assert all("nim" not in m for m in after["members"])  # the public page lists names only
+
+
+def test_kiosk_today_members_only_count_the_open_session(client, fake_engine, db_path):
+    first = open_session(db_path, "Sesi 1")
+    for _ in range(3):
+        send(client, fake_engine, [face(A)])
+    close_session(db_path, first)
+    open_session(db_path, "Sesi 2")
+
+    members = client.get("/api/kiosk/today").json()["members"]
+
+    assert members == [{"name": "Ani", "time": None}, {"name": "Budi", "time": None}]
+
+
+# ---- face position (for the kiosk's box) ------------------------------------------------------
+
+@pytest.mark.parametrize("faces", [[face(A)], [face(FAR)]], ids=["confirming", "unknown"])
+def test_response_includes_face_area_when_a_face_is_found(client, fake_engine, session, faces):
+    body = send(client, fake_engine, faces)
+    assert body["area"] == {"x": 0, "y": 0, "w": 100, "h": 100}
+
+
+def test_area_is_that_of_the_largest_face_and_absent_without_face(client, fake_engine, session):
+    big = face(B, w=200, h=150)
+    assert send(client, fake_engine, [face(A, w=40, h=40), big])["area"] == {"x": 0, "y": 0, "w": 200, "h": 150}
+    assert "area" not in send(client, fake_engine, [])
 
 
 def test_kiosk_today_lists_recorded_people(client, fake_engine, session):
