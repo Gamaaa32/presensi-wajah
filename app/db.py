@@ -3,6 +3,10 @@
 import sqlite3
 from pathlib import Path
 
+import numpy as np
+
+from app.face.matcher import Gallery
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS persons (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -52,6 +56,40 @@ def connect(db_path: Path | str) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")  # SQLite ignores foreign keys unless enabled per connection
     return conn
+
+
+def embedding_to_blob(embedding: np.ndarray) -> bytes:
+    """Serialize an embedding as raw float32 bytes (the face_embeddings.embedding column)."""
+    return np.asarray(embedding, dtype=np.float32).tobytes()
+
+
+def blob_to_embedding(blob: bytes) -> np.ndarray:
+    """Inverse of embedding_to_blob. The copy makes the array writable (frombuffer is read-only)."""
+    return np.frombuffer(blob, dtype=np.float32).copy()
+
+
+def load_gallery(conn: sqlite3.Connection, model_name: str) -> Gallery:
+    """Build a Gallery from the embeddings stored for `model_name` only.
+
+    Embeddings of different models must never be compared with each other, hence the filter.
+    """
+    rows = conn.execute(
+        "SELECT person_id, embedding FROM face_embeddings WHERE model_name = ? ORDER BY person_id, id",
+        (model_name,),
+    ).fetchall()
+    by_person: dict[int, list[np.ndarray]] = {}
+    for row in rows:
+        by_person.setdefault(row["person_id"], []).append(blob_to_embedding(row["embedding"]))
+    gallery = Gallery()
+    for person_id, vectors in by_person.items():
+        gallery.add(person_id, np.vstack(vectors))
+    return gallery
+
+
+def load_people(conn: sqlite3.Connection) -> dict[int, tuple[str, str]]:
+    """Map person_id -> (nim, name)."""
+    rows = conn.execute("SELECT id, nim, name FROM persons").fetchall()
+    return {row["id"]: (row["nim"], row["name"]) for row in rows}
 
 
 def init_db(db_path: Path | str) -> None:
