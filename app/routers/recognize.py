@@ -5,14 +5,12 @@ answers immediately and /api/health can report model_ready=false while TensorFlo
 """
 
 import logging
-import os
 import sqlite3
 import threading
 import time
 from dataclasses import dataclass, field
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
-from pydantic import BaseModel
 
 from app.config import Settings
 from app.db import connect, load_gallery
@@ -230,29 +228,3 @@ def kiosk_today(request: Request) -> dict:
         "config": config,
     }
 
-
-# ---- temporary, development only (removed in Prompt 8 when admin sessions exist) ---------------
-
-class DevSessionIn(BaseModel):
-    name: str = "Sesi Dev"
-
-
-@router.post("/api/dev/open-session")
-def dev_open_session(request: Request, body: DevSessionIn | None = None) -> dict:
-    """Open a session without login. Only works when the environment variable DEV=1."""
-    if os.getenv("DEV") != "1":
-        raise HTTPException(status_code=404, detail="Not Found")
-    name = (body.name if body else "Sesi Dev").strip() or "Sesi Dev"
-    conn = connect(request.app.state.recognition.settings.db_path)
-    try:
-        session = _open_session(conn)
-        created = session is None
-        if created:  # keep the "at most one open session" rule
-            with conn:
-                cur = conn.execute("INSERT INTO sessions (name) VALUES (?)", (name,))
-            session = conn.execute(
-                "SELECT id, name, started_at FROM sessions WHERE id = ?", (cur.lastrowid,)
-            ).fetchone()
-    finally:
-        conn.close()
-    return {"id": session["id"], "name": session["name"], "started_at": session["started_at"], "created": created}

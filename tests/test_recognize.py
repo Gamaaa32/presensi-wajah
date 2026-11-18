@@ -335,27 +335,3 @@ def test_kiosk_today_lists_recorded_people(client, fake_engine, session):
     attendee = body["attendees"][0]
     assert (attendee["name"], attendee["nim"]) == ("Ani", "2501")
     assert re.fullmatch(r"\d{2}:\d{2}:\d{2}", attendee["time"])
-
-
-# ---- temporary dev endpoint -------------------------------------------------------------------
-
-def test_dev_open_session_is_disabled_without_dev_flag(client):
-    assert client.post("/api/dev/open-session").status_code == 404
-
-
-def test_dev_open_session_creates_one_session_only(client, db_path, monkeypatch):
-    monkeypatch.setenv("DEV", "1")
-
-    first = client.post("/api/dev/open-session").json()
-    second = client.post("/api/dev/open-session", json={"name": "Lain"}).json()
-
-    assert first["created"] is True and first["name"] == "Sesi Dev"
-    assert second["created"] is False and second["id"] == first["id"]
-    assert rows(db_path, "SELECT COUNT(*) FROM sessions WHERE is_open = 1") == [(1,)]
-
-
-def test_dev_open_session_accepts_a_name(client, monkeypatch):
-    monkeypatch.setenv("DEV", "1")
-    assert client.post("/api/dev/open-session", json={"name": "Kecerdasan Buatan - Pertemuan 7"}).json()["name"] == (
-        "Kecerdasan Buatan - Pertemuan 7"
-    )

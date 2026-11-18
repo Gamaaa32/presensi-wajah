@@ -4,11 +4,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.auth import warn_if_insecure
 from app.config import get_settings
 from app.db import init_db
-from app.routers import recognize
+from app.routers import auth, pages, recognize
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -18,12 +20,15 @@ async def lifespan(app: FastAPI):
     """Runs once when the server starts (before the yield) and once when it stops (after)."""
     settings = get_settings()
     init_db(settings.db_path)
+    warn_if_insecure(settings)
     # Loads the face model + gallery once, in a background thread; /api/health shows when it is done.
     app.state.recognition = recognize.start_model_loading(settings)
     yield
 
 
 app = FastAPI(title="PresensiWajah", lifespan=lifespan)
+app.include_router(auth.router)
+app.include_router(pages.router)
 app.include_router(recognize.router)
 
 
@@ -37,5 +42,12 @@ def health() -> dict:
     return body
 
 
-# Mounted last, on "/", so it does not shadow the /api/* routes registered above.
-app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+@app.get("/", include_in_schema=False)
+def kiosk_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+# Only css/ and js/ are public static folders. app/static/admin/ is NOT mounted: admin pages are
+# served by app/routers/pages.py, which checks the login first.
+app.mount("/css", StaticFiles(directory=STATIC_DIR / "css"), name="css")
+app.mount("/js", StaticFiles(directory=STATIC_DIR / "js"), name="js")

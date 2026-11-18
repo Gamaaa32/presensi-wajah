@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PresensiWajah — Dashboard Admin</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-name">Presensi<span>Wajah</span></span>
+        <span class="brand-divider"></span>
+        <span class="brand-page">DASHBOARD ADMIN</span>
+      </div>
+      <div class="topbar-right">
+        <span class="clock" id="who"></span>
+        <button type="button" class="btn" id="logout" style="margin-top:0">Keluar</button>
+      </div>
+    </div>
+  </header>
+  <main style="max-width:1200px;margin:24px auto;padding:0 24px">
+    <div class="card">
+      <h2>Anda sudah masuk sebagai admin</h2>
+      <p class="muted" style="margin-top:8px">
+        Halaman sementara. Dashboard lengkap (sesi, rekap, anggota) dibuat pada langkah berikutnya.
+      </p>
+    </div>
+  </main>
+
+  <script>
+    // Temporary placeholder (Prompt 11 replaces this page).
+    fetch("/api/auth/me").then((r) => (r.ok ? r.json() : null)).then((me) => {
+      if (me) document.getElementById("who").textContent = `Masuk sebagai ${me.username}`;
+      else window.location.href = "/admin/login";
+    });
+    document.getElementById("logout").addEventListener("click", async () => {
+      await fetch("/api/auth/logout", { method: "POST" });
+      window.location.href = "/admin/login";
+    });
+  </script>
+</body>
+</html>
