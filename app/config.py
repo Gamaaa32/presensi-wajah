@@ -29,6 +29,7 @@ class Settings:
     admin_password_hash: str
     secret_key: str
     db_path: Path
+    faces_dir: Path  # gallery photos: <faces_dir>/<person_id>/*.jpg
 
 
 def _resolve_threshold(raw: str, model_name: str) -> float:
@@ -57,6 +58,9 @@ def get_settings() -> Settings:
     db_path = Path(os.getenv("DB_PATH", "app.db"))
     if not db_path.is_absolute():
         db_path = PROJECT_ROOT / db_path
+    faces_dir = Path(os.getenv("FACES_DIR", "data/faces"))
+    if not faces_dir.is_absolute():
+        faces_dir = PROJECT_ROOT / faces_dir
 
     return Settings(
         model_name=model_name,
@@ -68,4 +72,13 @@ def get_settings() -> Settings:
         admin_password_hash=os.getenv("ADMIN_PASSWORD_HASH", ""),
         secret_key=os.getenv("SECRET_KEY", "ganti-dengan-string-acak-panjang"),
         db_path=db_path,
+        faces_dir=faces_dir,
     )
+
+
+def project_relative(path: Path, root: Path = PROJECT_ROOT) -> str:
+    """`path` relative to `root` with forward slashes (stored in the DB); absolute if it lies outside."""
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        return path.as_posix()

@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app.config import get_settings  # noqa: E402
+from app.config import get_settings, project_relative  # noqa: E402
 from app.db import connect, embedding_to_blob, init_db  # noqa: E402
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
@@ -71,13 +71,6 @@ def _get_or_create_person(conn: sqlite3.Connection, nim: str, name: str) -> int:
     return row["id"]
 
 
-def _relative_posix(path: Path, root: Path) -> str:
-    try:
-        return path.relative_to(root).as_posix()
-    except ValueError:
-        return path.as_posix()
-
-
 def import_member(conn, engine, model_name, nim, name, photo_dir: Path, faces_dir: Path, project_root: Path) -> MemberReport:
     person_id = _get_or_create_person(conn, nim, name)
     report = MemberReport(nim=nim, name=name)
@@ -113,7 +106,7 @@ def import_member(conn, engine, model_name, nim, name, photo_dir: Path, faces_di
             shutil.copy2(photo, dest)
             conn.execute(
                 "INSERT INTO face_embeddings (person_id, model_name, embedding, image_path) VALUES (?, ?, ?, ?)",
-                (person_id, model_name, embedding_to_blob(embedding), _relative_posix(dest, project_root)),
+                (person_id, model_name, embedding_to_blob(embedding), project_relative(dest, project_root)),
             )
     report.saved = len(valid)
     return report
@@ -172,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     engine = FaceEngine(settings.model_name, settings.detector_backend)
     conn = connect(settings.db_path)
     try:
-        result = import_folder(folder, engine, conn, settings.model_name, ROOT / "data" / "faces", ROOT)
+        result = import_folder(folder, engine, conn, settings.model_name, settings.faces_dir, ROOT)
     finally:
         conn.close()
     print_summary(result)

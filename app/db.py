@@ -1,10 +1,13 @@
 """SQLite access (plain sqlite3, no ORM) and schema creation (PRD section 10)."""
 
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
 
+from app.config import get_settings
 from app.face.matcher import Gallery
 
 SCHEMA = """
@@ -59,6 +62,20 @@ def connect(db_path: Path | str) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")  # SQLite ignores foreign keys unless enabled per connection
     return conn
+
+
+@contextmanager
+def open_db() -> Iterator[sqlite3.Connection]:
+    """A short-lived connection to the configured database, for one request.
+
+    Open it inside the endpoint (not in a FastAPI dependency): sqlite3 connections must be used
+    in the thread that created them, and FastAPI may run dependencies in another thread.
+    """
+    conn = connect(get_settings().db_path)
+    try:
+        yield conn
+    finally:
+        conn.close()
 
 
 def embedding_to_blob(embedding: np.ndarray) -> bytes:

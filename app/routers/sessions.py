@@ -7,7 +7,6 @@ import csv
 import io
 import re
 import sqlite3
-from contextlib import contextmanager
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -16,8 +15,7 @@ from openpyxl.styles import Font
 from pydantic import BaseModel, Field, field_validator
 
 from app.auth import require_admin
-from app.config import get_settings
-from app.db import connect
+from app.db import open_db
 
 router = APIRouter(prefix="/api", tags=["sessions"], dependencies=[Depends(require_admin)])
 
@@ -25,16 +23,6 @@ EXPORT_COLUMNS = ["No", "Nama", "NIM", "Waktu tercatat", "Jarak", "Status"]  # s
 CSV_MEDIA_TYPE = "text/csv; charset=utf-8"
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 _FOREVER = "9999-12-31 23:59:59"
-
-
-@contextmanager
-def db():
-    """One short-lived connection per request, opened in the same thread that uses it."""
-    conn = connect(get_settings().db_path)
-    try:
-        yield conn
-    finally:
-        conn.close()
 
 
 # ---- helpers ----------------------------------------------------------------------------------
@@ -197,7 +185,7 @@ class SessionIn(BaseModel):
 @router.get("/sessions")
 def list_sessions() -> list[dict]:
     """All sessions, newest first, with how many people attended and how many unknown events."""
-    with db() as conn:
+    with open_db() as conn:
         rows = conn.execute(
             """
             SELECT s.id, s.name, s.started_at, s.ended_at, s.is_open,
@@ -216,7 +204,7 @@ def list_sessions() -> list[dict]:
 @router.post("/sessions", status_code=201)
 def create_session(body: SessionIn) -> dict:
     """Open a new session. Refused (409) while another session is still open."""
-    with db() as conn:
+    with open_db() as conn:
         if conn.execute("SELECT 1 FROM sessions WHERE is_open = 1").fetchone():
             raise HTTPException(status_code=409, detail="session_already_open")
         try:
@@ -229,7 +217,7 @@ def create_session(body: SessionIn) -> dict:
 
 @router.post("/sessions/{session_id}/close")
 def close_session(session_id: int) -> dict:
-    with db() as conn:
+    with open_db() as conn:
         session = _get_session(conn, session_id)
         if not session["is_open"]:
             raise HTTPException(status_code=409, detail="session_already_closed")
@@ -246,14 +234,14 @@ def close_session(session_id: int) -> dict:
 @router.get("/sessions/{session_id}/attendance")
 def session_attendance(session_id: int) -> dict:
     """Recap of one session: summary counts plus one row per member (absent members say "Tidak hadir")."""
-    with db() as conn:
+    with open_db() as conn:
         return build_recap(conn, _get_session(conn, session_id))
 
 
 @router.get("/sessions/{session_id}/export")
 def export_session(session_id: int, file_format: Literal["csv", "xlsx"] = Query(alias="format")) -> Response:
     """Download the recap as CSV or XLSX (absent members included)."""
-    with db() as conn:
+    with open_db() as conn:
         recap = build_recap(conn, _get_session(conn, session_id))
     if file_format == "csv":
         content, media_type = _build_csv(recap), CSV_MEDIA_TYPE
@@ -268,7 +256,7 @@ def export_session(session_id: int, file_format: Literal["csv", "xlsx"] = Query(
 @router.get("/unknown-events")
 def unknown_events(session_id: int | None = None, limit: int = Query(100, ge=1, le=500)) -> list[dict]:
     """Unknown-face events (time and nearest distance only, never a photo), newest first."""
-    with db() as conn:
+    with open_db() as conn:
         sql = (
             "SELECT u.id, u.session_id, s.name AS session_name, u.timestamp, u.nearest_distance "
             "FROM unknown_events u JOIN sessions s ON s.id = u.session_id"

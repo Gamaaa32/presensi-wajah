@@ -38,6 +38,7 @@ def db_path(tmp_path, monkeypatch):
     path = tmp_path / "test.db"
     for key, value in {
         "DB_PATH": str(path),
+        "FACES_DIR": str(tmp_path / "faces"),  # never write into the real data/faces during tests
         "MODEL_NAME": "Facenet512",
         "DETECTOR_BACKEND": "opencv",
         "THRESHOLD": "0.30",
