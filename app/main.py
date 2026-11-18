@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from app.auth import warn_if_insecure
 from app.config import get_settings
 from app.db import init_db
-from app.routers import auth, pages, recognize
+from app.routers import auth, pages, recognize, sessions
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -30,6 +30,7 @@ app = FastAPI(title="PresensiWajah", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(pages.router)
 app.include_router(recognize.router)
+app.include_router(sessions.router)
 
 
 # Plain `def` (not `async def`) so FastAPI runs it in a threadpool and never blocks the event loop.

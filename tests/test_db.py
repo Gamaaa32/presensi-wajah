@@ -27,8 +27,8 @@ def _add_person(conn, nim="2501000001", name="Anggota Satu"):
     return cur.lastrowid
 
 
-def _add_session(conn, name="Sesi Uji"):
-    cur = conn.execute("INSERT INTO sessions (name) VALUES (?)", (name,))
+def _add_session(conn, name="Sesi Uji", is_open=1):
+    cur = conn.execute("INSERT INTO sessions (name, is_open) VALUES (?, ?)", (name, is_open))
     conn.commit()
     return cur.lastrowid
 
@@ -77,7 +77,8 @@ def test_attendance_unique_per_session_and_person(conn):
 
 def test_same_person_can_attend_different_sessions(conn):
     person_id = _add_person(conn)
-    s1, s2 = _add_session(conn, "Sesi 1"), _add_session(conn, "Sesi 2")
+    # only one session may be open at a time, so the first one is already closed
+    s1, s2 = _add_session(conn, "Sesi 1", is_open=0), _add_session(conn, "Sesi 2")
     for sid in (s1, s2):
         conn.execute(
             "INSERT INTO attendance (session_id, person_id, distance) VALUES (?, ?, ?)",

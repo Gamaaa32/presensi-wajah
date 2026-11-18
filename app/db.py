@@ -32,6 +32,9 @@ CREATE TABLE IF NOT EXISTS sessions (
     is_open    INTEGER NOT NULL DEFAULT 1
 );
 
+-- At most one open session, enforced by the database itself (is_open can only be 0 or 1).
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_session ON sessions(is_open) WHERE is_open = 1;
+
 CREATE TABLE IF NOT EXISTS attendance (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,

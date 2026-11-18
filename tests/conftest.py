@@ -51,6 +51,23 @@ def db_path(tmp_path, monkeypatch):
     get_settings.cache_clear()
 
 
+ADMIN_USERNAME = "admin"
+ADMIN_PASSWORD = "rahasia-uji-123"
+
+
+@pytest.fixture
+def admin_env(db_path, monkeypatch):
+    """Known admin credentials for tests (the developer's real .env is never used)."""
+    import bcrypt
+
+    monkeypatch.setenv("ADMIN_USERNAME", ADMIN_USERNAME)
+    monkeypatch.setenv(
+        "ADMIN_PASSWORD_HASH", bcrypt.hashpw(ADMIN_PASSWORD.encode(), bcrypt.gensalt(rounds=4)).decode("ascii")
+    )
+    monkeypatch.setenv("SECRET_KEY", "kunci-rahasia-untuk-tes-0123456789abcdef")
+    get_settings.cache_clear()
+
+
 @pytest.fixture
 def start_app(db_path):
     """Return a function that starts the app (runs the lifespan) and, by default, waits for the model loader."""
@@ -69,3 +86,12 @@ def start_app(db_path):
     yield _start
     for client in clients:
         client.__exit__(None, None, None)
+
+
+@pytest.fixture
+def admin_client(start_app, admin_env):
+    """A client that is already logged in as admin."""
+    client = start_app()
+    response = client.post("/api/auth/login", json={"username": ADMIN_USERNAME, "password": ADMIN_PASSWORD})
+    assert response.status_code == 200
+    return client
