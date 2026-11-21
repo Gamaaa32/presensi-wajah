@@ -31,7 +31,7 @@
     banner: $("capture-banner"), finish: $("finish"), capture: $("capture"),
     progressText: $("progress-text"), progressBar: $("progress-bar"), poses: $("poses"),
     grid: $("photo-grid"), gridHint: $("grid-hint"),
-    members: $("members"), membersCount: $("members-count"), logout: $("logout"),
+    members: $("members"), membersCount: $("members-count"),
   };
 
   const app = {
@@ -236,40 +236,15 @@
   }
 
   async function reRegister(person) {
-    const ok = window.confirm(
-      `Registrasi ulang ${person.name}?\n\nSemua ${person.photo_count} foto lama dihapus, lalu foto baru diambil. ` +
-      "Riwayat kehadiran tetap tersimpan. Sampai foto baru diambil, anggota ini tidak dikenali di halaman absensi.",
-    );
-    if (!ok) return;
-    try {
-      const res = await api(`/api/persons/${person.id}/faces`, { method: "DELETE" });
-      if (!res.ok) {
-        window.alert(`Gagal menghapus foto lama (kode ${res.status}).`);
-        return;
-      }
-      await loadMembers();
-      enterCapture({ ...person, photo_count: 0 });
-    } catch (err) {
-      if (err.message !== "unauthenticated") window.alert("Server tidak merespons.");
-    }
+    if (!(await window.Admin.resetFaces(person))) return;  // confirmation + DELETE live in admin.js (shared with the dashboard)
+    await loadMembers();
+    enterCapture({ ...person, photo_count: 0 });
   }
 
   async function deletePerson(person) {
-    const ok = window.confirm(`Hapus ${person.name} beserta semua fotonya?\n\nTindakan ini tidak bisa dibatalkan.`);
-    if (!ok) return;
-    try {
-      const res = await api(`/api/persons/${person.id}`, { method: "DELETE" });
-      if (res.status === 409) {
-        window.alert("Anggota ini punya riwayat kehadiran, jadi tidak bisa dihapus. Gunakan Registrasi ulang untuk mengganti fotonya.");
-      } else if (!res.ok) {
-        window.alert(`Gagal menghapus (kode ${res.status}).`);
-      } else if (app.person && app.person.id === person.id) {
-        resetToStart();
-      }
-      await loadMembers();
-    } catch (err) {
-      if (err.message !== "unauthenticated") window.alert("Server tidak merespons.");
-    }
+    const result = await window.Admin.deletePerson(person);
+    if (result === "deleted" && app.person && app.person.id === person.id) resetToStart();
+    if (result !== "cancelled") await loadMembers();
   }
 
   /* ---------- step 1: member data ---------- */
@@ -519,11 +494,6 @@
   els.capture.addEventListener("click", capture);
   els.finish.addEventListener("click", finish);
   els.camRetry.addEventListener("click", startCamera);
-  els.logout.addEventListener("click", async () => {
-    stopCamera();
-    await fetch("/api/auth/logout", { method: "POST" });
-    window.location.href = "/admin/login";
-  });
   document.addEventListener("keydown", (event) => {
     const typing = event.target.closest && event.target.closest("input, textarea, select, button");
     if (event.code === "Space" && app.step === 2 && !typing) {

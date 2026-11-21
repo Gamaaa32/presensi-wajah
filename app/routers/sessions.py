@@ -251,6 +251,39 @@ def export_session(session_id: int, file_format: Literal["csv", "xlsx"] = Query(
     return Response(content=content, media_type=media_type, headers=headers)
 
 
+@router.get("/attendance/summary")
+def attendance_summary() -> list[dict]:
+    """Per member: sessions attended / sessions they belonged to (the dashboard's bar chart).
+
+    A session counts for a member under the same roster rule as the recap: attended it, or was
+    registered before it ended (so a member added later is not "absent" from older sessions).
+    """
+    with open_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT p.id AS person_id, p.nim, p.name,
+                   (SELECT COUNT(*) FROM attendance a WHERE a.person_id = p.id) AS attended,
+                   (SELECT COUNT(*) FROM sessions s
+                     WHERE p.created_at <= COALESCE(s.ended_at, ?)
+                        OR EXISTS (SELECT 1 FROM attendance a2 WHERE a2.session_id = s.id AND a2.person_id = p.id)
+                   ) AS total_sessions
+            FROM persons p
+            ORDER BY p.id
+            """,
+            (_FOREVER,),
+        ).fetchall()
+    return [
+        {
+            "person_id": r["person_id"],
+            "nim": r["nim"],
+            "name": r["name"],
+            "attended": r["attended"],
+            "total_sessions": r["total_sessions"],
+        }
+        for r in rows
+    ]
+
+
 # ---- unknown events ---------------------------------------------------------------------------
 
 @router.get("/unknown-events")

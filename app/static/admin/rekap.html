@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PresensiWajah — Rekap Kehadiran</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="admin">
+
+  <main class="admin-main" id="admin-main">
+    <div class="page-head">
+      <h1>Rekap Kehadiran</h1>
+      <div class="head-actions">
+        <a class="btn btn-outline" id="export-csv" href="#" aria-disabled="true">Export CSV</a>
+        <a class="btn" id="export-xlsx" href="#" aria-disabled="true">Export XLSX</a>
+      </div>
+    </div>
+
+    <div class="card toolbar" style="margin-bottom:24px">
+      <div class="field">
+        <label for="session-select">Sesi</label>
+        <select id="session-select" disabled><option>Memuat…</option></select>
+      </div>
+    </div>
+
+    <div id="empty-state" class="card" hidden>
+      <p class="empty-note">Belum ada sesi. Buka sesi pertama dari Dashboard, lalu rekapnya muncul di sini.</p>
+      <a class="btn btn-sm" href="/admin#sesi" style="margin-top:8px">Ke Dashboard</a>
+    </div>
+
+    <div id="content">
+      <div class="stat-grid">
+        <div class="stat primary"><div class="label">Hadir</div><div class="value" id="stat-present">—</div></div>
+        <div class="stat"><div class="label">Tidak hadir</div><div class="value" id="stat-absent">—</div></div>
+        <div class="stat"><div class="label">Kejadian unknown</div><div class="value" id="stat-unknown">—</div></div>
+        <div class="stat"><div class="label">Status sesi</div><div class="value small" id="stat-status">—</div></div>
+      </div>
+
+      <section class="dash-section">
+        <h2 class="section-title">Daftar Kehadiran</h2>
+        <div class="card flush">
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>No</th><th>Nama</th><th>NIM</th><th>Waktu tercatat</th><th>Jarak</th><th>Status</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="dash-section" id="unknown">
+        <h2 class="section-title">Log Kejadian Unknown</h2>
+        <div class="card flush">
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Waktu</th><th>Jarak terdekat</th><th>Keterangan</th></tr></thead>
+              <tbody id="unknown-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/js/admin.js"></script>
+  <script src="/js/admin-rekap.js"></script>
+</body>
+</html>

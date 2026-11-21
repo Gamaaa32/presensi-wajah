@@ -30,6 +30,7 @@ class Settings:
     secret_key: str
     db_path: Path
     faces_dir: Path  # gallery photos: <faces_dir>/<person_id>/*.jpg
+    threshold_is_default: bool = False  # True when THRESHOLD was left empty (model default in use)
 
 
 def _resolve_threshold(raw: str, model_name: str) -> float:
@@ -73,6 +74,7 @@ def get_settings() -> Settings:
         secret_key=os.getenv("SECRET_KEY", "ganti-dengan-string-acak-panjang"),
         db_path=db_path,
         faces_dir=faces_dir,
+        threshold_is_default=not os.getenv("THRESHOLD", "").strip(),
     )
 
 

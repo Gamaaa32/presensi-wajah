@@ -1,9 +1,179 @@
 # PresensiWajah
 
-Sistem absensi berbasis web dengan open-set face recognition (proyek mata kuliah Artificial Intelligence, BINUS @Malang).
+Sistem absensi berbasis web dengan *open-set face recognition* (proyek mata kuliah Artificial Intelligence, BINUS @Malang).
+Webcam mengenali **4 anggota terdaftar** dan menandai wajah lain sebagai `unknown` berdasarkan jarak (*distance threshold*)
+pada *face embedding* dari model DeepFace yang sudah dilatih (**tidak ada pelatihan CNN**).
 
-- Persiapan: [SETUP.md](SETUP.md)
 - Acuan pengembangan: [docs/PRD.md](docs/PRD.md)
 
+## Status
 
-_README ini dilengkapi setiap fase selesai._
+| Fase | Isi | Status |
+|---|---|---|
+| M1 | Lingkungan, engine wajah, matcher, impor galeri, uji satu foto | selesai |
+| M2 | Server, `/api/recognize`, halaman absensi (kiosk) | selesai |
+| M3 | Login admin, sesi, rekap, export, registrasi via web, dashboard | selesai |
+| M4 | Evaluasi FAR/FRR/EER dan pemilihan model/threshold, Docker | **belum** |
+| M5 | Finalisasi, bahan laporan | belum |
+
+Angka FAR, FRR, EER, akurasi, dan latensi **belum dievaluasi**; semuanya baru ada setelah `scripts/evaluate.py` dijalankan di M4.
+Threshold yang dipakai sekarang masih nilai bawaan DeepFace (Facenet512: 0,30; ArcFace: 0,68), bukan hasil evaluasi.
+
+## Prasyarat
+
+- Windows 64-bit, **Python 3.11**, Git. Hanya CPU (tanpa GPU).
+- Spesifikasi PC pengembangan (untuk laporan): AMD Ryzen 7 9800X3D (8 core, 16 thread), RAM 32 GB, Windows 11 Pro 64-bit.
+- Webcam. Browser hanya mengizinkan kamera di `http://localhost` atau HTTPS, jadi buka aplikasi lewat `http://localhost:8000`
+  (alamat IP seperti `http://192.168.x.x:8000` memblokir kamera).
+- Koneksi internet saat pertama kali menjalankan: DeepFace mengunduh bobot model (Facenet512 ±91 MB) dan file Haar cascade ke
+  `C:\Users\<nama>\.deepface\`.
+
+## Instalasi
+
+Semua perintah dijalankan di PowerShell dari folder proyek (`presensi-wajah`).
+
+```bash
+py -3.11 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+Isi `.env`:
+
+1. `ADMIN_PASSWORD_HASH`: jalankan `.venv\Scripts\python scripts\make_password_hash.py`, ketik password dua kali, salin barisnya.
+2. `SECRET_KEY`: string acak yang panjang (mis. `.venv\Scripts\python -c "import secrets; print(secrets.token_urlsafe(48))"`).
+3. Sisanya boleh dibiarkan. `THRESHOLD` kosong berarti memakai nilai bawaan model.
+
+| Variabel | Arti | Bawaan |
+|---|---|---|
+| `MODEL_NAME` | model embedding (`Facenet512`, `ArcFace`) | `Facenet512` |
+| `DETECTOR_BACKEND` | detector wajah (`opencv`, `retinaface`, `yunet`) | `opencv` |
+| `THRESHOLD` | batas jarak cosine; kosong = bawaan model | kosong |
+| `GALLERY_STRATEGY` | `min` (jarak terkecil) atau `top3` (rata-rata 3 terkecil) | `min` |
+| `CONFIRM_FRAMES` | jumlah frame berturut-turut sebelum absensi tercatat | `3` |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD_HASH` | akun admin (hash bcrypt) | `admin` / kosong |
+| `SECRET_KEY` | kunci penanda tangan cookie sesi | wajib diganti |
+| `DB_PATH` / `FACES_DIR` | file database SQLite / folder foto galeri | `app.db` / `data/faces` |
+
+## Menjalankan
+
+```bash
+.venv\Scripts\python -m uvicorn app.main:app --port 8000
+```
+
+Tunggu sampai muncul `Uvicorn running on http://127.0.0.1:8000`. Model dimuat di latar belakang (±5–10 detik); kiosk
+menampilkan "Memuat model…" sampai siap. **Jangan memakai `--reload` untuk uji kiosk**: setiap perubahan file memuat ulang model TensorFlow.
+Hentikan server dengan `Ctrl+C`.
+
+| Halaman | Alamat |
+|---|---|
+| Kiosk absensi (publik) | http://localhost:8000 |
+| Login admin | http://localhost:8000/admin/login |
+| Dashboard | http://localhost:8000/admin |
+| Registrasi wajah | http://localhost:8000/admin/register |
+| Rekap kehadiran | http://localhost:8000/admin/rekap |
+
+## Cara memakai
+
+1. **Daftarkan anggota.** Login → *Registrasi Wajah* → isi nama, NIM, centang persetujuan → ambil 15–20 foto dengan 5 pose bergantian
+   (lurus, menoleh kiri, menoleh kanan, tersenyum, berkacamata). Frame tanpa wajah atau dengan lebih dari satu wajah ditolak.
+   Anggota langsung dikenali di kiosk tanpa memulai ulang server.
+   *Alternatif untuk uji awal:* taruh `members.csv` (`nim,name`) dan foto di `data/import/<nim>/`, lalu
+   `.venv\Scripts\python scripts\register_from_folder.py data/import`.
+2. **Buka sesi.** Dashboard → kartu *Sesi Aktif* → isi nama sesi → *Buka sesi*. Maksimal satu sesi terbuka.
+3. **Absensi.** Buka halaman kiosk. Anggota tercatat setelah wajah yang sama dikenali pada 3 frame berturut-turut; wajah lain tampil
+   "Tidak dikenal" dan hanya dicatat sebagai kejadian unknown (waktu + jarak terdekat, **tanpa foto**).
+4. **Tutup sesi dan lihat rekap.** *Rekap Kehadiran* → pilih sesi → *Export CSV* atau *Export XLSX*. Anggota yang tidak hadir tetap tercantum
+   sebagai "Tidak hadir".
+5. **Uji satu foto lewat terminal:** `.venv\Scripts\python scripts\identify_one.py <path-foto>`.
+
+Dashboard menampilkan rekap kehadiran per anggota, sesi aktif (buka/tutup), konfigurasi model (hanya-baca; ubah lewat `.env`),
+kejadian unknown, absensi terbaru, daftar anggota (registrasi ulang, hapus), dan riwayat sesi.
+Anggota yang pernah hadir **tidak bisa dihapus** (riwayatnya ikut hilang); pakai *Registrasi ulang* untuk mengganti fotonya.
+
+## Pengujian
+
+```bash
+.venv\Scripts\python -m pytest -q -m "not slow"   # cepat: model DeepFace tidak dimuat (engine di-mock)
+.venv\Scripts\python -m pytest -q                 # semua, termasuk tes yang memuat model asli
+```
+
+## API
+
+Semua endpoint admin mengembalikan 401 tanpa login. Perubahan dari tabel PRD §9 ditandai ⚑.
+
+| Method | Path | Fungsi | Auth |
+|---|---|---|---|
+| GET | `/` | halaman kiosk | – |
+| POST | `/api/recognize` | terima satu frame (multipart `frame`), kembalikan hasil pengenalan | – |
+| GET | `/api/kiosk/today` | sesi terbuka, yang sudah hadir, semua anggota (nama + jam), konfigurasi tampilan | – |
+| GET | `/api/health` | status server dan `model_ready` | – |
+| GET | `/admin/login` | halaman login | – |
+| GET | `/admin`, `/admin/register`, `/admin/rekap` | halaman admin (dialihkan ke login bila belum masuk) | admin |
+| POST | `/api/auth/login`, `/api/auth/logout` | masuk / keluar | – |
+| GET | `/api/auth/me` ⚑ | siapa yang login | admin |
+| GET | `/api/config` ⚑ | konfigurasi aktif (hanya-baca) | admin |
+| GET / POST | `/api/persons` | daftar / tambah anggota (persetujuan wajib) | admin |
+| DELETE | `/api/persons/{id}` | hapus anggota tanpa riwayat hadir (409 bila ada) | admin |
+| POST | `/api/persons/{id}/faces` | unggah satu frame registrasi (tepat 1 wajah, maks. 20) | admin |
+| DELETE | `/api/persons/{id}/faces` ⚑ | registrasi ulang: hapus semua foto, riwayat tetap | admin |
+| GET / POST | `/api/sessions` | daftar sesi / buka sesi (409 bila masih ada yang terbuka) | admin |
+| POST | `/api/sessions/{id}/close` | tutup sesi | admin |
+| GET | `/api/sessions/{id}/attendance` | rekap satu sesi | admin |
+| GET | `/api/sessions/{id}/export?format=csv\|xlsx` | export rekap | admin |
+| GET | `/api/attendance/summary` ⚑ | hadir / total sesi per anggota (grafik dashboard) | admin |
+| GET | `/api/unknown-events?session_id=&limit=` | log kejadian unknown | admin |
+
+Respons `/api/recognize`: `status` ∈ `recognized`, `confirming`, `unknown`, `no_face`, `no_session`, plus `name`, `nim`, `distance`, `threshold`,
+`count`, `recorded`, `already_recorded`, `area` (posisi wajah di frame, untuk kotak di video), dan `latency_ms`.
+Saat model masih dimuat, `/api/recognize` menjawab HTTP 503 `model_not_ready`.
+
+## Struktur folder
+
+```
+app/
+  main.py            FastAPI, lifespan (memuat model di latar belakang), router, file statis
+  config.py          pembacaan .env
+  db.py              SQLite (5 tabel), pemuat galeri
+  auth.py            bcrypt + cookie sesi bertanda tangan (itsdangerous), require_admin
+  face/engine.py     pembungkus DeepFace (muat model sekali, embed, wajah terbesar)
+  face/matcher.py    jarak cosine, galeri, keputusan threshold, konfirmasi multi-frame (murni numpy)
+  routers/           recognize, auth, pages (halaman admin terlindungi), sessions, persons, config_info
+  static/            index.html (kiosk), admin/*.html, css/, js/
+scripts/             make_password_hash, register_from_folder, identify_one
+tests/               pytest (engine di-mock; foto sungguhan tidak dipakai)
+data/                foto dan galeri (di .gitignore, tidak ikut Git)
+reports/             hasil evaluasi (M4)
+docs/                PRD, urutan prompt, desain UI
+```
+
+## Keputusan teknis dan asumsi
+
+- **Pengenalan:** jarak cosine ke seluruh embedding galeri; cocok hanya jika `jarak < threshold` (jarak persis sama dengan threshold = unknown).
+  Strategi `min` memakai jarak terkecil per anggota; `top3` memakai rata-rata 3 jarak terkecil.
+- **Konfirmasi multi-frame bersifat global** untuk server (satu kiosk), bukan per klien. Itu asumsi desain: dua kiosk bersamaan
+  akan saling mengacaukan penghitung.
+- **Event unknown:** satu event per rangkaian 3 frame unknown berturut-turut (jarak = nilai terkecil rangkaian); rangkaian terputus oleh
+  frame tanpa wajah atau anggota yang dikenali. Foto orang tidak dikenal tidak pernah disimpan.
+- **Satu orang satu kali per sesi** dijaga dua lapis: pengecekan di kode dan `UNIQUE(session_id, person_id)` di database.
+  **Satu sesi terbuka** juga dijaga dua lapis (kode + indeks unik di database).
+- **Model dimuat sekali** saat start, di thread latar; endpoint yang memanggil DeepFace berupa `def` biasa (threadpool) dengan satu kunci,
+  sehingga event loop tidak terblokir dan dua frame tidak diproses bersamaan.
+- **Embedding disimpan bersama `model_name`**; galeri hanya memuat embedding model aktif, dan embedding antar-model tidak pernah dibandingkan.
+  Foto asli disimpan di `data/faces/<id>/` agar embedding bisa dihitung ulang jika model diganti.
+- **Anggota baru setelah sesi berakhir** tidak dianggap "Tidak hadir" di rekap sesi lama.
+- **Keamanan:** satu akun admin; password di-hash bcrypt; cookie sesi `HttpOnly`, `SameSite=Lax`, berlaku 8 jam, ditandatangani `SECRET_KEY`
+  (berhenti berlaku jika `SECRET_KEY`, username, atau hash password diganti). Folder `app/static/admin/` sengaja tidak disajikan sebagai
+  file statis, supaya halaman admin tidak bisa dibuka tanpa login. Export CSV/XLSX menetralkan nama yang diawali `=`, `+`, `-`, `@` (formula injection).
+
+## Keterbatasan
+
+- Proteksi CSRF penuh **di luar cakupan** (aplikasi berjalan lokal); cookie `SameSite=Lax` adalah satu-satunya mitigasi.
+- Tidak ada pembatasan percobaan login. Logout hanya menghapus cookie di browser; cookie yang sudah tersalin tetap berlaku sampai kedaluwarsa.
+- Tidak ada anti-spoofing (foto/layar ponsel bisa mengelabui), tidak ada dukungan CCTV atau banyak kamera, dan hanya satu role (admin).
+- Detector `opencv` (Haar cascade) cepat tetapi lemah untuk wajah miring atau kecil; perbandingan dengan `yunet` dan `retinaface` dilakukan di M4.
+- Kualitas pengenalan **belum diukur**; hasil uji manual dengan beberapa foto bukan pengganti evaluasi.
+
+## Docker
+
+Belum tersedia (M4).

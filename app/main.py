@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from app.auth import warn_if_insecure
 from app.config import get_settings
 from app.db import init_db
-from app.routers import auth, pages, persons, recognize, sessions
+from app.routers import auth, config_info, pages, persons, recognize, sessions
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -32,6 +32,7 @@ app.include_router(pages.router)
 app.include_router(recognize.router)
 app.include_router(sessions.router)
 app.include_router(persons.router)
+app.include_router(config_info.router)
 
 
 # Plain `def` (not `async def`) so FastAPI runs it in a threadpool and never blocks the event loop.
