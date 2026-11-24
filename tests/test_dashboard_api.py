@@ -117,3 +117,21 @@ def test_login_page_assets_exist(start_app, admin_env):
 def test_admin_pages_share_the_navigation_script(admin_client):
     for path in ADMIN_PAGES:
         assert "/js/admin.js" in admin_client.get(path).text
+
+
+# ---- browser cache ----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("path", ["/", "/js/register.js", "/js/kiosk.js", "/css/app.css"])
+def test_pages_and_assets_are_revalidated(start_app, path):
+    """Without this header browsers kept running an old script with a new page after an update."""
+    client = start_app()
+    response = client.get(path)
+    assert response.headers["cache-control"] == "no-cache"
+    again = client.get(path, headers={"If-None-Match": response.headers["etag"]})
+    assert again.headers["cache-control"] == "no-cache"  # also on 304 Not Modified
+
+
+def test_unchanged_script_is_not_downloaded_again(start_app):
+    client = start_app()
+    etag = client.get("/js/register.js").headers["etag"]
+    assert client.get("/js/register.js", headers={"If-None-Match": etag}).status_code == 304

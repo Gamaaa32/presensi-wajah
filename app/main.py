@@ -13,6 +13,16 @@ from app.db import init_db
 from app.routers import auth, config_info, pages, persons, recognize, sessions
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+# The browser may keep a copy but must ask whether it is still current (a cheap 304 when it is).
+# Without it browsers guess a lifetime, and can run an old script with a new page after an update.
+REVALIDATE = {"Cache-Control": "no-cache"}
+
+
+class RevalidatedStaticFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers.update(REVALIDATE)
+        return response
 
 
 @asynccontextmanager
@@ -47,10 +57,10 @@ def health() -> dict:
 
 @app.get("/", include_in_schema=False)
 def kiosk_page() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+    return FileResponse(STATIC_DIR / "index.html", headers=REVALIDATE)
 
 
 # Only css/ and js/ are public static folders. app/static/admin/ is NOT mounted: admin pages are
 # served by app/routers/pages.py, which checks the login first.
-app.mount("/css", StaticFiles(directory=STATIC_DIR / "css"), name="css")
-app.mount("/js", StaticFiles(directory=STATIC_DIR / "js"), name="js")
+app.mount("/css", RevalidatedStaticFiles(directory=STATIC_DIR / "css"), name="css")
+app.mount("/js", RevalidatedStaticFiles(directory=STATIC_DIR / "js"), name="js")
