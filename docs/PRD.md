@@ -110,6 +110,7 @@ app.db                         # database SQLite (gitignored)
 ```
 
 - Galeri: 15–20 foto per anggota, 5 pose bergantian (menghadap lurus, menoleh sedikit ke kiri, menoleh sedikit ke kanan, tersenyum, memakai kacamata opsional).
+  - **Keputusan v2.2 (urutan pose):** tiap pose dikunjungi sekali, 4 foto berurutan per pose dengan variasi kecil (biasa, maju sedikit, mundur sedikit, dagu turun sedikit), bukan berganti pose tiap foto. Jumlah tetap 15–20 foto.
 - Sumber publik: LFW http://vis-www.cs.umass.edu/lfw/ · IMSFD https://doi.org/10.17632/f6f3y6ndgw.1
 - Semua pemilik wajah sudah memberi persetujuan. Foto orang unknown saat sistem berjalan tidak disimpan.
 
@@ -120,6 +121,7 @@ app.db                         # database SQLite (gitignored)
 - Frame tanpa wajah atau dengan lebih dari satu wajah ditolak dengan pesan jelas.
 - Embedding disimpan ke DB beserta `model_name`. Foto disimpan di `data/faces/<person_id>/` agar embedding dapat dihitung ulang jika model diganti.
 - Admin dapat menghapus orang dan melakukan registrasi ulang.
+- **Keputusan v2.2 (ambil foto otomatis):** selain tombol, foto dapat diambil otomatis. Server lalu juga mengecek ukuran dan posisi wajah, cahaya, ketajaman, dan bahwa wajah itu tidak lebih mirip anggota lain. Arah kepala, senyum, dan kacamata tidak dapat dicek oleh detector; tombol manual tetap tersedia.
 - **Selesai jika:** 4 anggota dapat didaftarkan dan orang yang baru didaftarkan langsung dikenali di halaman absensi.
 
 ### F2. Halaman absensi (mode kiosk)

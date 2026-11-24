@@ -21,6 +21,8 @@ from pydantic import BaseModel, Field, field_validator
 from app.auth import require_admin
 from app.config import Settings, project_relative
 from app.db import embedding_to_blob, open_db
+from app.face.matcher import decide
+from app.face.quality import check_face_quality
 from app.routers.recognize import RecognitionState, reload_gallery
 
 logger = logging.getLogger(__name__)
@@ -175,9 +177,23 @@ def reset_faces(person_id: int, request: Request) -> dict:
 
 # ---- gallery photos ---------------------------------------------------------------------------
 
+def _looks_like_other_member(state: RecognitionState, person_id: int, embedding: np.ndarray) -> int | None:
+    """person_id of another member this face matches better than the one being registered, or None."""
+    distances = state.gallery.distances(embedding, state.settings.gallery_strategy)
+    own = distances.pop(person_id, None)
+    other_id, other_distance = decide(distances, state.settings.threshold)
+    if other_id is None or (own is not None and own <= other_distance):
+        return None
+    return other_id
+
+
 @router.post("/{person_id}/faces", status_code=201)
-def add_face(person_id: int, request: Request, frame: UploadFile = File(...)) -> dict:
-    """Add one registration frame. Rejected (422) unless exactly one face is detected."""
+def add_face(person_id: int, request: Request, frame: UploadFile = File(...), strict: bool = False) -> dict:
+    """Add one registration frame. Rejected (422) unless exactly one face is detected.
+
+    strict=true (automatic capture) also rejects frames that are badly framed, badly lit or blurry, and
+    faces that match another member better. The frame that is checked is the very frame that is saved.
+    """
     state = _state(request)
     settings = state.settings
     data = frame.file.read(MAX_UPLOAD_BYTES + 1)
@@ -188,7 +204,8 @@ def add_face(person_id: int, request: Request, frame: UploadFile = File(...)) ->
             raise HTTPException(status_code=413, detail="frame_too_large")
         if not data.startswith(JPEG_MAGIC):
             raise HTTPException(status_code=415, detail="frame_must_be_jpeg")
-        if cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR) is None:
+        image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
+        if image is None:
             raise _reject("invalid_image", "Gambar tidak bisa dibaca. Coba ambil foto lagi.")
 
         count = _photo_count(conn, person_id, settings.model_name)
@@ -206,6 +223,14 @@ def add_face(person_id: int, request: Request, frame: UploadFile = File(...)) ->
                 f"Terdeteksi {len(faces)} wajah. Pastikan hanya satu orang di depan kamera.",
                 faces=len(faces),
             )
+        if strict:
+            problem = check_face_quality(image, faces[0]["area"])
+            if problem is not None:
+                raise _reject(*problem)
+            other_id = _looks_like_other_member(state, person_id, faces[0]["embedding"])
+            if other_id is not None:
+                other = _get_person(conn, other_id)["name"]
+                raise _reject("other_member", f"Wajah ini lebih mirip {other}. Pastikan orang yang didaftarkan benar.")
 
         folder = _person_dir(settings, person_id)
         folder.mkdir(parents=True, exist_ok=True)
@@ -222,4 +247,5 @@ def add_face(person_id: int, request: Request, frame: UploadFile = File(...)) ->
             raise
 
     reload_gallery(state)  # recognised in the kiosk from the next frame on
-    return {"photo_count": count + 1, "max_photos": MAX_PHOTOS, "embedding_id": cursor.lastrowid}
+    # "strict" is echoed so the page can tell that this server really performed the checks
+    return {"photo_count": count + 1, "max_photos": MAX_PHOTOS, "embedding_id": cursor.lastrowid, "strict": strict}

@@ -1,5 +1,7 @@
 /* PresensiWajah admin: face registration (PRD section 7 F1).
- * Step 1 member data -> step 2 take 15-20 photos in 5 alternating poses -> step 3 done.
+ * Step 1 member data -> step 2 take 15-20 photos (5 poses, 4 photos each) -> step 3 done.
+ * Photos can be taken with the button, or automatically: the server then also checks framing, light,
+ * sharpness and identity. It cannot check the head direction, the smile or the glasses.
  * Plain JavaScript; text from the server is always written with textContent. */
 "use strict";
 
@@ -17,6 +19,15 @@
     { label: "Tersenyum", hint: "Tersenyum" },
     { label: "Memakai kacamata (opsional)", hint: "Pakai kacamata (jika tidak berkacamata: menghadap lurus)" },
   ];
+  const SHOTS_PER_POSE = 4;  // each pose is visited once (Keputusan v2.2)
+  const GLASSES_POSE = POSES.length - 1;  // optional: automatic capture pauses before it
+  // a small change per shot, so the 4 photos of a pose are not copies of each other
+  const VARIATIONS = ["", "maju sedikit", "mundur sedikit", "dagu turun sedikit"];
+  const COUNTDOWN_S = 3;             // when the pose changes
+  const BETWEEN_SHOTS_MS = 1500;     // within the same pose
+  const RETRY_MS = 700;              // after a frame that was not suitable
+  const NO_PHOTO_TIMEOUT_MS = 45000; // give up and suggest the button
+  const MAX_SERVER_FAILURES = 3;
   const PERSON_ICON =
     '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">' +
     '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
@@ -28,7 +39,8 @@
     placeholder: $("capture-placeholder"), done: $("done-panel"), doneText: $("done-text"), nextPerson: $("next-person"),
     wrap: $("video-wrap"), video: $("video"), poseLabel: $("pose-label"),
     camMsg: $("camera-message"), camTitle: $("camera-message-title"), camText: $("camera-message-text"), camRetry: $("camera-retry"),
-    banner: $("capture-banner"), finish: $("finish"), capture: $("capture"),
+    banner: $("capture-banner"), finish: $("finish"), capture: $("capture"), auto: $("auto"),
+    oval: $("oval"), countdown: $("countdown"), guide: $("guide"),
     progressText: $("progress-text"), progressBar: $("progress-bar"), poses: $("poses"),
     grid: $("photo-grid"), gridHint: $("grid-hint"),
     members: $("members"), membersCount: $("members-count"),
@@ -42,6 +54,11 @@
     busy: false,
     stream: null,
     camera: "off",     // "off" | "starting" | "ok" | "error"
+    pose: 0,           // index into POSES of the next photo
+    shots: POSES.map(() => 0),  // photos per pose during this visit
+    token: 0,          // changes with every member/visit; late replies of an older one are ignored
+    inFlight: null,    // promise of the photo being processed
+    auto: false,       // automatic capture is running
     members: [],
   };
   const canvas = document.createElement("canvas");
@@ -93,28 +110,54 @@
   }
 
   function renderPoses() {
-    const next = app.count % POSES.length;  // pose for the next photo; poses alternate photo by photo
     const full = app.count >= MAX_PHOTOS;
     els.poses.replaceChildren();
     POSES.forEach((pose, i) => {
+      const done = full || app.shots[i] >= SHOTS_PER_POSE;
+      const current = !full && i === app.pose;
       const li = document.createElement("li");
+      li.className = current ? "current" : done ? "done" : "";
+      const choose = document.createElement("button");
+      choose.type = "button";
+      choose.disabled = app.step !== 2 || full;
+      choose.title = "Pilih pose ini";
+      if (current) choose.setAttribute("aria-current", "step");
       const mark = document.createElement("span");
       mark.className = "mark";
+      mark.textContent = current ? "›" : done ? "✓" : "○";
       const text = document.createElement("span");
       text.textContent = pose.label;
-      if (full || i < next) {
-        li.className = "done";
-        mark.textContent = "✓";
-      } else if (i === next) {
-        li.className = "current";
-        mark.textContent = "›";
-      } else {
-        mark.textContent = "○";
-      }
-      li.append(mark, text);
+      const shots = document.createElement("span");
+      shots.className = "shots";
+      shots.textContent = `${Math.min(app.shots[i], SHOTS_PER_POSE)}/${SHOTS_PER_POSE}`;
+      choose.append(mark, text, shots);
+      choose.addEventListener("click", () => {
+        app.pose = i;
+        renderPoses();
+        renderButtons();
+      });
+      li.appendChild(choose);
       els.poses.appendChild(li);
     });
-    els.poseLabel.textContent = full ? "Foto sudah lengkap" : POSES[next].hint;
+    els.poseLabel.textContent = full ? "Foto sudah lengkap" : poseHint();
+  }
+
+  function poseHint() {
+    const variation = VARIATIONS[app.shots[app.pose] % VARIATIONS.length];
+    return POSES[app.pose].hint + (variation ? ` · ${variation}` : "");
+  }
+
+  /* After a saved photo: stay on the pose until it has 4 photos, then go to the next unfinished one. */
+  function advancePose(takenPose) {
+    app.shots[takenPose] += 1;
+    if (app.pose !== takenPose || app.shots[takenPose] < SHOTS_PER_POSE) return;
+    for (let step = 1; step < POSES.length; step++) {
+      const candidate = (takenPose + step) % POSES.length;
+      if (app.shots[candidate] < SHOTS_PER_POSE) {
+        app.pose = candidate;
+        return;
+      }
+    }
   }
 
   function renderGrid() {
@@ -149,11 +192,21 @@
   function renderCapture() {
     els.progressText.textContent = `${app.count} / ${MAX_PHOTOS} foto`;
     els.progressBar.style.width = `${Math.min(100, (app.count / MAX_PHOTOS) * 100)}%`;
-    els.capture.disabled = !(app.step === 2 && app.camera === "ok" && !app.busy && app.count < MAX_PHOTOS);
-    els.finish.disabled = !(app.step === 2 && !app.busy && app.count >= MIN_PHOTOS);
-    els.finish.textContent = app.count >= MIN_PHOTOS ? `Selesai (${app.count} foto)` : "Selesai";
+    renderButtons();
     renderPoses();
     renderGrid();
+  }
+
+  function renderButtons() {
+    const ready = app.step === 2 && app.camera === "ok" && app.count < MAX_PHOTOS;
+    els.capture.disabled = !ready || app.busy || app.auto;
+    els.auto.disabled = !ready;
+    if (app.auto) els.auto.textContent = "Jeda";
+    else if (app.pose === GLASSES_POSE && app.thumbs.length) els.auto.textContent = "Lanjut dengan kacamata";
+    else els.auto.textContent = "Ambil otomatis";
+    // while running automatically "Selesai" stays available; it waits for the photo being processed
+    els.finish.disabled = !(app.step === 2 && (app.auto || !app.busy) && app.count >= MIN_PHOTOS);
+    els.finish.textContent = app.count >= MIN_PHOTOS ? `Selesai (${app.count} foto)` : "Selesai";
   }
 
   function renderPanels() {
@@ -316,6 +369,7 @@
   }
 
   function cameraFailed(title, text) {
+    stopAuto("bad", "Pengambilan otomatis dijeda: kamera bermasalah.");
     stopCamera();
     app.camera = "error";
     showCameraMessage(title, text, true);
@@ -380,10 +434,21 @@
     }
   }
 
+  /* Forget everything about the previous member/visit; replies still on their way are ignored. */
+  function startVisit() {
+    stopAuto();
+    app.token += 1;
+    app.busy = false;
+    app.inFlight = null;
+    app.thumbs = [];
+    app.pose = 0;
+    app.shots = POSES.map(() => 0);
+  }
+
   function enterCapture(person) {
     app.person = person;
+    startVisit();
     app.count = person.photo_count || 0;
-    app.thumbs = [];
     app.step = 2;
     showFormError("");
     setBanner("neutral", app.count ? `${app.count} foto sudah tersimpan sebelumnya. Lanjutkan.` : "Belum ada foto. Ikuti instruksi pose di atas video.");
@@ -400,61 +465,203 @@
     return thumb.toDataURL("image/jpeg", 0.7);
   }
 
-  async function capture() {
-    if (els.capture.disabled || app.busy) return;
+  /* Take one photo and send it. Resolves to {outcome, message}; outcome is one of
+   * saved | rejected | loading | limit | gone | error | logout | stale | skip. Never throws. */
+  function takePhoto(strict) {
     const vw = els.video.videoWidth;
     const vh = els.video.videoHeight;
-    if (!vw || !vh) return;
+    if (app.busy || !vw || !vh) return Promise.resolve({ outcome: "skip" });
     // Mark busy BEFORE encoding: toBlob is asynchronous, and a quick double click must not start
     // a second capture on the same canvas.
     app.busy = true;
-    setBanner("neutral", "Memeriksa foto…");
-    renderCapture();
+    const token = app.token;
+    app.inFlight = sendPhoto(strict, token, vw, vh).finally(() => {
+      if (token !== app.token) return;
+      app.busy = false;
+      app.inFlight = null;
+      renderButtons();
+    });
+    renderButtons();
+    return app.inFlight;
+  }
+
+  async function sendPhoto(strict, token, vw, vh) {
+    const pose = app.pose;
+    const personId = app.person.id;
+    const stale = () => token !== app.token;
     try {
       canvas.width = Math.min(CAPTURE_MAX_WIDTH, vw);
       canvas.height = Math.round((canvas.width * vh) / vw);
       canvas.getContext("2d").drawImage(els.video, 0, 0, canvas.width, canvas.height);  // not mirrored
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY));
-      if (!blob) {
-        setBanner("bad", "Gagal mengambil gambar dari kamera. Coba lagi.");
-        return;
-      }
-      const thumbnail = makeThumbnail();
+      if (stale()) return { outcome: "stale" };
+      if (!blob) return { outcome: "error", message: "Gagal mengambil gambar dari kamera. Coba lagi." };
       const form = new FormData();
       form.append("frame", blob, "frame.jpg");
-      const res = await api(`/api/persons/${app.person.id}/faces`, { method: "POST", body: form });
+      const res = await api(`/api/persons/${personId}/faces${strict ? "?strict=true" : ""}`, { method: "POST", body: form });
+      if (stale()) return { outcome: "stale" };
+
       if (res.status === 201) {
         app.count = res.body.photo_count;
-        app.thumbs.push(thumbnail);
+        app.thumbs.push(makeThumbnail());
+        advancePose(pose);
+        renderCapture();
+        loadMembers();
         let text = `Foto ${app.count} tersimpan.`;
         if (app.count >= MAX_PHOTOS) text += ` Batas ${MAX_PHOTOS} foto tercapai, tekan Selesai.`;
         else if (app.count >= MIN_PHOTOS) text += " Sudah bisa menekan Selesai.";
-        setBanner("good", text);
-        loadMembers();
-      } else if (res.status === 422 && res.body && res.body.detail && res.body.detail.message) {
-        setBanner("bad", `Frame terakhir ditolak: ${res.body.detail.message}`);
-      } else if (res.status === 409) {
-        app.count = MAX_PHOTOS;
-        setBanner("bad", `Batas ${MAX_PHOTOS} foto sudah tercapai.`);
-      } else if (res.status === 503) {
-        setBanner("bad", "Model wajah sedang dimuat. Tunggu beberapa detik lalu coba lagi.");
-      } else if (res.status === 404) {
-        setBanner("bad", "Anggota ini sudah tidak ada. Muat ulang halaman.");
-      } else {
-        setBanner("bad", `Gagal menyimpan foto (kode ${res.status}).`);
+        return { outcome: "saved", message: text, strict: res.body.strict === true };
       }
+      if (res.status === 422 && res.body && res.body.detail && res.body.detail.message) {
+        return { outcome: "rejected", message: res.body.detail.message };
+      }
+      if (res.status === 409) {
+        app.count = MAX_PHOTOS;
+        renderCapture();
+        return { outcome: "limit", message: `Batas ${MAX_PHOTOS} foto sudah tercapai.` };
+      }
+      if (res.status === 503) return { outcome: "loading", message: "Model wajah sedang dimuat. Tunggu beberapa detik." };
+      if (res.status === 404) return { outcome: "gone", message: "Anggota ini sudah tidak ada. Muat ulang halaman." };
+      return { outcome: "error", message: `Gagal menyimpan foto (kode ${res.status}).` };
     } catch (err) {
-      if (err.message !== "unauthenticated") setBanner("bad", "Server tidak merespons. Coba lagi.");
-    } finally {
-      app.busy = false;
-      renderCapture();
+      if (err.message === "unauthenticated") return { outcome: "logout" };
+      return { outcome: stale() ? "stale" : "error", message: "Server tidak merespons. Coba lagi." };
     }
+  }
+
+  /* The manual button (and the Space key). */
+  async function capture() {
+    if (els.capture.disabled) return;
+    setBanner("neutral", "Memeriksa foto…");
+    const result = await takePhoto(false);
+    if (result.outcome === "saved") setBanner("good", result.message);
+    else if (result.outcome === "rejected") setBanner("bad", `Frame terakhir ditolak: ${result.message}`);
+    else if (result.message && result.outcome !== "stale") setBanner("bad", result.message);
+  }
+
+  /* ---------- automatic capture ---------- */
+
+  let autoRun = 0;       // identifies the running loop; an older loop stops as soon as this changes
+  let audio = null;
+
+  function showGuide(text) {
+    els.guide.textContent = text || "";
+    els.guide.hidden = !text;
+  }
+
+  function showCountdown(text) {
+    els.countdown.textContent = text || "";
+    els.countdown.hidden = !text;
+  }
+
+  /* Stop the loop. Without arguments it stops silently (member changed, finished). */
+  function stopAuto(kind, text) {
+    if (!app.auto) return;
+    app.auto = false;
+    autoRun += 1;
+    showGuide("");
+    showCountdown("");
+    if (text) setBanner(kind, text);
+    renderButtons();
+  }
+
+  /* A short beep and a green oval: the person may be looking sideways when the photo is taken. */
+  function signalSaved() {
+    els.oval.classList.add("ok");
+    setTimeout(() => els.oval.classList.remove("ok"), 500);
+    if (!audio) return;
+    try {
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      tone.frequency.value = 880;
+      volume.gain.value = 0.08;
+      tone.connect(volume).connect(audio.destination);
+      tone.start();
+      tone.stop(audio.currentTime + 0.12);
+    } catch (err) {
+      /* sound is a convenience only */
+    }
+  }
+
+  async function autoLoop(run, glassesConfirmed) {
+    const token = app.token;
+    const alive = () => app.auto && run === autoRun && token === app.token && app.step === 2 && app.camera === "ok";
+    const pause = async (ms) => {  // in small steps, so "Jeda" reacts at once
+      const end = performance.now() + ms;
+      while (alive() && performance.now() < end) await new Promise((resolve) => setTimeout(resolve, 100));
+    };
+    let announced = -1;  // pose the person has been counted down for
+    let failures = 0;
+
+    while (alive()) {
+      if (app.count >= MAX_PHOTOS) return stopAuto("good", `${MAX_PHOTOS} foto lengkap. Tekan Selesai.`);
+      if (app.pose === GLASSES_POSE && !glassesConfirmed) {
+        return stopAuto("neutral", app.count >= MIN_PHOTOS
+          ? "Pose utama selesai. Berkacamata? Pakai, lalu tekan “Lanjut dengan kacamata”. Kalau tidak, tekan Selesai."
+          : "Pose utama selesai. Pakai kacamata lalu tekan “Lanjut dengan kacamata”, atau pilih pose lain untuk menambah foto.");
+      }
+
+      if (app.pose !== announced) {
+        announced = app.pose;
+        for (let second = COUNTDOWN_S; second > 0 && alive() && app.pose === announced; second--) {
+          showGuide(poseHint());
+          showCountdown(String(second));
+          await pause(1000);
+        }
+        showCountdown("");
+        if (app.pose !== announced) continue;  // another pose was chosen during the countdown
+      } else {
+        showGuide(poseHint());
+        await pause(BETWEEN_SHOTS_MS);
+      }
+
+      const deadline = performance.now() + NO_PHOTO_TIMEOUT_MS;
+      while (alive() && app.pose === announced) {
+        const result = await takePhoto(true);
+        if (!alive()) return;
+        if (result.outcome === "saved") {
+          failures = 0;
+          setBanner("good", result.message);
+          signalSaved();
+          if (!result.strict) return stopAuto("bad", "Server belum memakai versi terbaru, jadi foto tidak dicek. Mulai ulang server, lalu muat ulang halaman.");
+          break;
+        }
+        if (result.outcome === "limit" || result.outcome === "gone") return stopAuto("bad", result.message);
+        if (result.outcome === "logout") return stopAuto();
+        if (result.outcome === "rejected" || result.outcome === "loading") {
+          failures = 0;
+          showGuide(result.message);
+        }
+        if (result.outcome === "error" && ++failures >= MAX_SERVER_FAILURES) {
+          return stopAuto("bad", `Pengambilan otomatis dijeda: ${result.message}`);
+        }
+        if (performance.now() > deadline) {
+          return stopAuto("bad", `Dijeda: ${NO_PHOTO_TIMEOUT_MS / 1000} detik tanpa foto yang cocok. Perbaiki posisi atau cahaya, atau pakai tombol Ambil foto.`);
+        }
+        await pause(RETRY_MS);
+      }
+    }
+  }
+
+  function toggleAuto() {
+    if (app.auto) return stopAuto("neutral", "Pengambilan otomatis dijeda.");
+    if (els.auto.disabled) return;
+    if (!audio && window.AudioContext) audio = new AudioContext();  // allowed here: this is a user click
+    app.auto = true;
+    autoRun += 1;
+    setBanner("neutral", "Pengambilan otomatis berjalan. Ikuti instruksi di atas video.");
+    renderButtons();
+    autoLoop(autoRun, app.pose === GLASSES_POSE);  // starting on the glasses pose is the confirmation
   }
 
   /* ---------- step 3 and reset ---------- */
 
-  function finish() {
+  async function finish() {
     if (els.finish.disabled) return;
+    stopAuto();
+    const token = app.token;
+    if (app.inFlight) await app.inFlight;  // count the photo that is still being saved
+    if (token !== app.token || app.step !== 2) return;
     stopCamera();
     app.step = 3;
     els.doneText.textContent =
@@ -464,10 +671,10 @@
   }
 
   function resetToStart() {
+    startVisit();
     stopCamera();
     app.person = null;
     app.count = 0;
-    app.thumbs = [];
     app.step = 1;
     els.form.reset();
     showFormError("");
@@ -492,6 +699,10 @@
   els.cancel.addEventListener("click", cancelCapture);
   els.nextPerson.addEventListener("click", resetToStart);
   els.capture.addEventListener("click", capture);
+  els.auto.addEventListener("click", toggleAuto);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopAuto("neutral", "Pengambilan otomatis dijeda karena tab tidak terlihat.");
+  });
   els.finish.addEventListener("click", finish);
   els.camRetry.addEventListener("click", startCamera);
   document.addEventListener("keydown", (event) => {

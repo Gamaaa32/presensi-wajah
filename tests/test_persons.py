@@ -312,3 +312,104 @@ def test_photos_of_other_members_are_untouched(client, fake_engine):
     assert not person_dir(a).exists()
     assert len(list(person_dir(b).glob("*.jpg"))) == 1
     assert rows("SELECT person_id FROM face_embeddings") == [(b,)]
+
+
+# ---- strict mode (automatic capture) ----------------------------------------------------------
+
+def textured_jpeg(mean=128, spread=60):
+    """Decodable JPEG with a sharp random texture, 320x240 (no real face)."""
+    rng = np.random.default_rng(0)
+    small = np.clip(rng.integers(mean - spread, mean + spread + 1, size=(60, 80)), 0, 255).astype(np.uint8)
+    img = np.repeat(np.kron(small, np.ones((4, 4), dtype=np.uint8))[:, :, None], 3, axis=2)
+    ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    assert ok
+    return buf.tobytes()
+
+
+def centred_face(embedding, w=100, h=100, dx=0):
+    return {"embedding": embedding, "area": {"x": 160 - w // 2 + dx, "y": 120 - h // 2, "w": w, "h": h}, "confidence": 0.9}
+
+
+def upload_strict(client, engine, person_id, faces, data=None):
+    engine.queue.append(faces)
+    return client.post(
+        f"/api/persons/{person_id}/faces?strict=true",
+        files={"frame": ("f.jpg", data or textured_jpeg(), "image/jpeg")},
+    )
+
+
+def test_strict_upload_requires_login(start_app, admin_env):
+    assert start_app().post("/api/persons/1/faces?strict=true").status_code == 401
+
+
+def test_strict_accepts_a_good_frame_and_says_so(client, fake_engine):
+    person_id = create(client).json()["id"]
+    response = upload_strict(client, fake_engine, person_id, [centred_face(vec(1, 0))])
+    assert response.status_code == 201
+    assert response.json()["photo_count"] == 1 and response.json()["strict"] is True
+    assert len(list(person_dir(person_id).glob("*.jpg"))) == 1
+
+
+@pytest.mark.parametrize(
+    "faces, data, reason",
+    [
+        ([], None, "no_face"),
+        ([centred_face(vec(1)), centred_face(vec(0, 1))], None, "multiple_faces"),
+        ([centred_face(vec(1), w=20, h=20)], None, "face_too_small"),
+        ([centred_face(vec(1), w=200, h=200)], None, "face_too_large"),
+        ([centred_face(vec(1), dx=90)], None, "off_center"),
+        ([centred_face(vec(1))], textured_jpeg(mean=25, spread=20), "too_dark"),
+        ([centred_face(vec(1))], textured_jpeg(mean=240, spread=12), "too_bright"),
+        ([centred_face(vec(1))], jpeg(), "blurry"),
+    ],
+    ids=["no_face", "two_faces", "small", "large", "off_center", "dark", "bright", "blurry"],
+)
+def test_strict_rejects_bad_frames_and_saves_nothing(client, fake_engine, faces, data, reason):
+    person_id = create(client).json()["id"]
+    response = upload_strict(client, fake_engine, person_id, faces, data)
+    assert response.status_code == 422
+    assert response.json()["detail"]["reason"] == reason and response.json()["detail"]["message"]
+    assert rows("SELECT COUNT(*) FROM face_embeddings") == [(0,)]
+    assert not person_dir(person_id).exists()
+
+
+def test_manual_upload_is_not_affected_by_the_strict_checks(client, fake_engine):
+    person_id = create(client).json()["id"]
+    response = upload(client, fake_engine, person_id, [centred_face(vec(1), w=20, h=20, dx=90)], data=jpeg())
+    assert response.status_code == 201 and response.json()["strict"] is False
+
+
+def _two_members(client, engine):
+    ani = create(client, name="Ani", nim="2501000001").json()["id"]
+    budi = create(client, name="Budi", nim="2501000002").json()["id"]
+    upload_strict(client, engine, ani, [centred_face(vec(1, 0))])
+    return ani, budi
+
+
+def test_strict_refuses_a_face_that_belongs_to_another_member(client, fake_engine):
+    ani, budi = _two_members(client, fake_engine)
+    response = upload_strict(client, fake_engine, budi, [centred_face(vec(1, 0.05))])  # Ani's face, registering Budi
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail["reason"] == "other_member" and "Ani" in detail["message"]
+    assert rows("SELECT person_id FROM face_embeddings") == [(ani,)]
+    assert not person_dir(budi).exists()
+
+
+def test_strict_accepts_new_member_whose_face_is_far_from_everyone(client, fake_engine):
+    _, budi = _two_members(client, fake_engine)
+    assert upload_strict(client, fake_engine, budi, [centred_face(vec(0, 1))]).status_code == 201
+
+
+def test_strict_accepts_own_face_even_if_another_member_is_also_close(client, fake_engine):
+    ani, budi = _two_members(client, fake_engine)
+    upload(client, fake_engine, budi, [face(vec(1, 0.4))])  # Budi resembles Ani; stored through the manual button
+    response = upload_strict(client, fake_engine, budi, [centred_face(vec(1, 0.38))])  # closer to Budi than to Ani
+    assert response.status_code == 201
+
+
+def test_strict_still_respects_the_photo_limit(client, fake_engine, monkeypatch):
+    monkeypatch.setattr(persons_module, "MAX_PHOTOS", 1)
+    person_id = create(client).json()["id"]
+    assert upload_strict(client, fake_engine, person_id, [centred_face(vec(1))]).status_code == 201
+    assert upload_strict(client, fake_engine, person_id, [centred_face(vec(1))]).status_code == 409

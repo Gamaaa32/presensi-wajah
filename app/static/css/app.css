@@ -287,6 +287,15 @@ h1, h2, p { margin: 0; }
   position: absolute; left: 50%; top: 50%; width: 32%; aspect-ratio: 3 / 4; transform: translate(-50%, -46%);
   border: 3px dashed var(--orange); border-radius: 50%; pointer-events: none;
 }
+.oval.ok { border-color: #2FB067; border-style: solid; }
+.countdown {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
+  color: #fff; font-size: 96px; font-weight: 700; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.6);
+}
+.guide {
+  position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); max-width: 92%; text-align: center; pointer-events: none;
+  background: rgba(11, 18, 28, 0.88); color: #fff; padding: 8px 18px; border-radius: 12px; font-weight: 600;
+}
 .pose-label {
   position: absolute; top: 14px; left: 50%; transform: translateX(-50%); white-space: nowrap;
   background: rgba(11, 18, 28, 0.88); color: #fff; padding: 6px 16px; border-radius: 999px; font-weight: 600;
@@ -298,7 +307,13 @@ h1, h2, p { margin: 0; }
 .progress-bar { height: 8px; background: #E5E8EC; border-radius: 999px; margin: 10px 0 20px; overflow: hidden; }
 .progress-bar span { display: block; height: 100%; width: 0; background: var(--orange); transition: width 0.2s; }
 .poses { list-style: none; padding: 0; margin: 8px 0 0; }
-.poses li { display: flex; gap: 10px; padding: 5px 0; color: var(--muted); }
+.poses li { color: var(--muted); }
+.poses button {
+  display: flex; gap: 10px; width: 100%; padding: 5px 0; border: 0; background: none; font: inherit; color: inherit;
+  text-align: left; cursor: pointer;
+}
+.poses button:disabled { cursor: default; }
+.poses .shots { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--muted); }
 .poses .mark { width: 18px; text-align: center; font-weight: 700; flex: none; }
 .poses li.done { color: var(--good); }
 .poses li.current { color: var(--orange-text); font-weight: 700; }

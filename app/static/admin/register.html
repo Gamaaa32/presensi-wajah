@@ -62,7 +62,9 @@
                   </div>
                   <div class="video-wrap" id="video-wrap" hidden>
                     <video id="video" autoplay playsinline muted></video>
-                    <div class="oval" aria-hidden="true"></div>
+                    <div class="oval" id="oval" aria-hidden="true"></div>
+                    <div class="countdown" id="countdown" aria-hidden="true" hidden></div>
+                    <div class="guide" id="guide" role="status" aria-live="polite" hidden></div>
                     <div class="pose-label" id="pose-label"></div>
                     <div class="camera-message" id="camera-message" hidden>
                       <strong id="camera-message-title"></strong>
@@ -74,7 +76,8 @@
                     <div class="banner neutral" id="capture-banner" role="status" aria-live="polite">Belum ada foto.</div>
                     <div class="capture-buttons">
                       <button type="button" class="btn btn-outline" id="finish" disabled>Selesai</button>
-                      <button type="button" class="btn" id="capture" disabled>Ambil foto</button>
+                      <button type="button" class="btn btn-outline" id="capture" disabled>Ambil foto</button>
+                      <button type="button" class="btn" id="auto" disabled>Ambil otomatis</button>
                     </div>
                   </div>
                 </div>
@@ -83,7 +86,8 @@
                   <div class="progress-bar"><span id="progress-bar"></span></div>
                   <strong>Variasi pose</strong>
                   <ul class="poses" id="poses"></ul>
-                  <p class="muted" style="margin-top:14px">Tekan <kbd>Spasi</kbd> untuk mengambil foto.</p>
+                  <p class="muted" style="margin-top:14px">4 foto per pose. Klik pose untuk memilihnya. <kbd>Spasi</kbd> mengambil satu foto.</p>
+                  <p class="muted" style="margin-top:8px">Mode otomatis mengecek wajah, posisi, cahaya, dan ketajaman, tetapi tidak bisa mengecek arah kepala, senyum, atau kacamata.</p>
                 </div>
               </div>
             </div>

@@ -75,8 +75,9 @@ Hentikan server dengan `Ctrl+C`.
 
 ## Cara memakai
 
-1. **Daftarkan anggota.** Login → *Registrasi Wajah* → isi nama, NIM, centang persetujuan → ambil 15–20 foto dengan 5 pose bergantian
-   (lurus, menoleh kiri, menoleh kanan, tersenyum, berkacamata). Frame tanpa wajah atau dengan lebih dari satu wajah ditolak.
+1. **Daftarkan anggota.** Login → *Registrasi Wajah* → isi nama, NIM, centang persetujuan → ambil 15–20 foto dalam 5 pose
+   (lurus, menoleh kiri, menoleh kanan, tersenyum, berkacamata bila ada), 4 foto per pose. Tekan *Ambil otomatis* agar foto diambil sendiri
+   saat wajah, posisi, cahaya, dan ketajaman sudah sesuai, atau *Ambil foto* untuk satu per satu. Frame tanpa wajah atau dengan lebih dari satu wajah ditolak.
    Anggota langsung dikenali di kiosk tanpa memulai ulang server.
    *Alternatif untuk uji awal:* taruh `members.csv` (`nim,name`) dan foto di `data/import/<nim>/`, lalu
    `.venv\Scripts\python scripts\register_from_folder.py data/import`.
@@ -115,7 +116,7 @@ Semua endpoint admin mengembalikan 401 tanpa login. Perubahan dari tabel PRD §9
 | GET | `/api/config` ⚑ | konfigurasi aktif (hanya-baca) | admin |
 | GET / POST | `/api/persons` | daftar / tambah anggota (persetujuan wajib) | admin |
 | DELETE | `/api/persons/{id}` | hapus anggota tanpa riwayat hadir (409 bila ada) | admin |
-| POST | `/api/persons/{id}/faces` | unggah satu frame registrasi (tepat 1 wajah, maks. 20) | admin |
+| POST | `/api/persons/{id}/faces` | unggah satu frame registrasi (tepat 1 wajah, maks. 20); `?strict=true` ⚑ juga mengecek kualitas dan identitas | admin |
 | DELETE | `/api/persons/{id}/faces` ⚑ | registrasi ulang: hapus semua foto, riwayat tetap | admin |
 | GET / POST | `/api/sessions` | daftar sesi / buka sesi (409 bila masih ada yang terbuka) | admin |
 | POST | `/api/sessions/{id}/close` | tutup sesi | admin |
@@ -137,6 +138,7 @@ app/
   db.py              SQLite (5 tabel), pemuat galeri
   auth.py            bcrypt + cookie sesi bertanda tangan (itsdangerous), require_admin
   face/engine.py     pembungkus DeepFace (muat model sekali, embed, wajah terbesar)
+  face/quality.py    cek kualitas frame registrasi otomatis (ukuran, posisi, cahaya, ketajaman)
   face/matcher.py    jarak cosine, galeri, keputusan threshold, konfirmasi multi-frame (murni numpy)
   routers/           recognize, auth, pages (halaman admin terlindungi), sessions, persons, config_info
   static/            index.html (kiosk), admin/*.html, css/, js/
@@ -172,6 +174,9 @@ docs/                PRD, urutan prompt, desain UI
 - Tidak ada pembatasan percobaan login. Logout hanya menghapus cookie di browser; cookie yang sudah tersalin tetap berlaku sampai kedaluwarsa.
 - Tidak ada anti-spoofing (foto/layar ponsel bisa mengelabui), tidak ada dukungan CCTV atau banyak kamera, dan hanya satu role (admin).
 - Detector `opencv` (Haar cascade) cepat tetapi lemah untuk wajah miring atau kecil; perbandingan dengan `yunet` dan `retinaface` dilakukan di M4.
+- Mode *Ambil otomatis* tidak bisa memastikan arah kepala, senyum, atau kacamata (detector `opencv` hanya memberi kotak wajah). Batas kualitasnya
+  di `app/face/quality.py` adalah penyetelan awal, bukan hasil evaluasi. Penjaga identitasnya hanya mengenali anggota yang sudah punya foto galeri.
+- Jangan menjalankan `register_from_folder.py` lagi setelah registrasi lewat web: skrip itu mengganti embedding anggota dengan foto di `data/import`.
 - Kualitas pengenalan **belum diukur**; hasil uji manual dengan beberapa foto bukan pengganti evaluasi.
 
 ## Docker
