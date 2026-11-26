@@ -13,7 +13,7 @@ pada *face embedding* dari model DeepFace yang sudah dilatih (**tidak ada pelati
 | M1 | Lingkungan, engine wajah, matcher, impor galeri, uji satu foto | selesai |
 | M2 | Server, `/api/recognize`, halaman absensi (kiosk) | selesai |
 | M3 | Login admin, sesi, rekap, export, registrasi via web, dashboard | selesai |
-| M4 | Evaluasi FAR/FRR/EER dan pemilihan model/threshold, Docker | **belum** |
+| M4 | Evaluasi FAR/FRR/EER dan pemilihan model/threshold, Docker | script evaluasi selesai; belum dijalankan pada data nyata; Docker belum |
 | M5 | Finalisasi, bahan laporan | belum |
 
 Angka FAR, FRR, EER, akurasi, dan latensi **belum dievaluasi**; semuanya baru ada setelah `scripts/evaluate.py` dijalankan di M4.
@@ -99,6 +99,42 @@ Anggota yang pernah hadir **tidak bisa dihapus** (riwayatnya ikut hilang); pakai
 .venv\Scripts\python -m pytest -q                 # semua, termasuk tes yang memuat model asli
 ```
 
+## Evaluasi (FAR, FRR, EER, latensi)
+
+Siapkan foto (semuanya di luar Git, tanpa foto yang sama dengan galeri):
+
+```
+data/eval/known/<nim>/*.jpg        minimal 10 foto per anggota, hari berbeda dari foto galeri
+data/eval/unknown/local/*.jpg      orang di luar kelompok yang memberi izin
+data/eval/unknown/lfw/*.jpg        subset LFW (gambar asli berwarna, bukan versi scikit-learn)
+data/eval/unknown/imsfd/*.jpg      subset IMSFD (CC BY-NC 3.0)
+```
+
+Jalankan satu konfigurasi (strategi `min` dan `top3` sekaligus):
+
+```bash
+.venv\Scripts\python scripts\evaluate.py --model Facenet512 --detector opencv
+```
+
+Script **berhenti tanpa menulis hasil** bila ada anggota tanpa galeri atau probe, NIM yang tidak terdaftar, tidak ada probe unknown,
+file yang tidak bisa dibaca, atau foto yang sama dipakai dua kali (galeri dan probe, atau dikenal dan unknown; dicek dengan SHA-256).
+Kekurangan jumlah foto hanya diberi peringatan. Embedding disimpan di `reports/cache/<model>_<detector>.npz`, sehingga jalan berikutnya
+hanya menghitung foto yang baru atau berubah.
+
+| File di `reports/` | Isi |
+|---|---|
+| `summary.csv` | satu baris per model + detector + strategi (kolom sesuai PRD); baris lama untuk konfigurasi yang sama diganti |
+| `<model>_<detector>_<strategi>.csv` | FAR, FRR, jumlah FA/FR/salah identitas/benar untuk threshold 0,00–1,00, plus FAR per sumber unknown |
+| `<model>_<detector>_<strategi>.png` | grafik FAR/FRR terhadap threshold, garis di threshold EER |
+| `<model>_<detector>_<strategi>_confusion.csv` | confusion matrix pada threshold EER (baris: identitas asli; kolom: prediksi atau "ditolak") |
+| `<model>_<detector>_<strategi>_info.json` | jumlah foto, wajah tak terdeteksi, >1 wajah, peringatan, versi, mesin, sidik jari data |
+
+Metode: diterima hanya jika `jarak < threshold`; anggota yang diterima sebagai anggota lain dihitung **salah identitas** (tidak masuk FRR);
+foto tanpa wajah terdeteksi dihitung **ditolak**; probe lebih lebar dari 640 px diperkecil ke 640 px seperti frame kiosk; wajah terbesar yang dipakai;
+EER dengan interpolasi linear (titik tengah bila FAR = FRR di beberapa threshold, kosong bila tidak berpotongan); FAR terendah: seri → FRR terendah →
+threshold terkecil; latensi = ekstraksi + pencocokan per probe (rata-rata ± SD), diukur saat embedding dihitung.
+Jarak per foto (dengan nama file) hanya disimpan di `reports/cache/`, yang tidak ikut Git.
+
 ## API
 
 Semua endpoint admin mengembalikan 401 tanpa login. Perubahan dari tabel PRD §9 ditandai ⚑.
@@ -142,7 +178,8 @@ app/
   face/matcher.py    jarak cosine, galeri, keputusan threshold, konfirmasi multi-frame (murni numpy)
   routers/           recognize, auth, pages (halaman admin terlindungi), sessions, persons, config_info
   static/            index.html (kiosk), admin/*.html, css/, js/
-scripts/             make_password_hash, register_from_folder, identify_one
+  metrics.py         FAR, FRR, EER, confusion matrix (fungsi murni)
+scripts/             make_password_hash, register_from_folder, identify_one, evaluate
 tests/               pytest (engine di-mock; foto sungguhan tidak dipakai)
 data/                foto dan galeri (di .gitignore, tidak ikut Git)
 reports/             hasil evaluasi (M4)
