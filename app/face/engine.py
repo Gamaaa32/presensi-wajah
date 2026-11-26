@@ -16,6 +16,7 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 ImageInput = str | os.PathLike | bytes | bytearray | np.ndarray
+NO_FACE_MESSAGE = "Face could not be detected"  # start of DeepFace's ValueError text when there is no face
 
 
 class FaceResult(TypedDict):
@@ -82,10 +83,17 @@ class FaceEngine:
             logger.exception("Warm-up of the recognition model failed")
         self.embed(blank)  # exercises the detector (finds no face, returns [])
 
-    def embed(self, image: ImageInput) -> list[FaceResult]:
-        """Detect faces and return one result per face; [] if none or on any error."""
+    def embed(self, image: ImageInput, raise_errors: bool = False) -> list[FaceResult]:
+        """Detect faces and return one result per face; [] if none or on any error.
+
+        raise_errors=True (used by the evaluation) still returns [] when there is simply no face, but
+        raises on an unreadable image or a model failure, so such a failure can never be counted as
+        "no face detected" and silently change FAR/FRR.
+        """
         img = _load_image(image)
         if img is None:
+            if raise_errors:
+                raise ValueError(f"unreadable image: {type(image).__name__}")
             return []
 
         try:
@@ -97,9 +105,13 @@ class FaceEngine:
                     enforce_detection=True,  # raises ValueError when there is no face
                     align=True,
                 )
-        except ValueError:
+        except ValueError as exc:
+            if raise_errors and NO_FACE_MESSAGE not in str(exc):
+                raise
             return []  # DeepFace's way of saying "no face detected"
         except Exception:
+            if raise_errors:
+                raise
             logger.exception("DeepFace.represent failed")
             return []
 

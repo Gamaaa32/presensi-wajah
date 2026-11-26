@@ -156,6 +156,7 @@ app.db                         # database SQLite (gitignored)
 - 4 konfigurasi: {Facenet512, ArcFace} × {opencv atau yunet, retinaface}.
 - Keluaran di `reports/`: CSV per konfigurasi, grafik FAR/FRR terhadap threshold, confusion matrix pada threshold EER, dan `summary.csv` (model, detector, strategi, n_known, n_unknown, threshold_eer, eer, far, frr, threshold_far_min, far_min, frr_at_far_min, latency_mean, latency_sd).
 - Konfigurasi final = EER terendah di antara konfigurasi dengan latensi rata-rata < 1,5 detik; threshold EER-nya dipakai di `.env`.
+- **Keputusan v2.2 (metode evaluasi):** probe yang wajahnya tidak terdeteksi dihitung **ditolak** (probe dikenal → false rejection; probe unknown → tidak diterima) dan jumlahnya dilaporkan terpisah. Probe lebih lebar dari 640 px diperkecil ke lebar 640 px seperti frame kiosk (tidak pernah diperbesar); foto galeri tetap ukuran asli. Bila FAR = FRR pada beberapa threshold berurutan, threshold EER = titik tengahnya; bila tidak pernah berpotongan, EER dibiarkan kosong. `far`/`frr` di `summary.csv` dihitung tepat pada `threshold_eer`.
 - **Keputusan v2.1 (retinaface):** `retinaface` tetap dijalankan sebagai pembanding walaupun kemungkinan gugur karena latensi; itu temuan yang sah untuk laporan.
 - **Keputusan v2.1 (Keterbatasan evaluasi):** dicatat sebagai bagian "Keterbatasan" yang masuk ke `docs/HASIL_UNTUK_LAPORAN.md`:
   1. Probe dikenal sedikit (±4 anggota × ≥10 foto), sehingga EER kasar.

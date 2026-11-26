@@ -162,3 +162,24 @@ def test_real_deepface_output_contract(real_engine):
     assert len(result[0]["embedding"]) == 512
     assert {"x", "y", "w", "h"} <= set(result[0]["facial_area"])
     assert "face_confidence" in result[0]
+
+
+# ---- raise_errors (used by the evaluation script) ---------------------------------------------
+
+def test_raise_errors_still_returns_empty_for_no_face():
+    fake = FakeDeepFace(error=ValueError("Face could not be detected in numpy array.Please confirm..."))
+    assert _engine(fake).embed(np.zeros((50, 50, 3), dtype=np.uint8), raise_errors=True) == []
+
+
+@pytest.mark.parametrize("error", [RuntimeError("model broke"), ValueError("Input img must be 3 dimensional")])
+def test_raise_errors_lets_model_failures_through(error):
+    engine = _engine(FakeDeepFace(error=error))
+    with pytest.raises(type(error)):
+        engine.embed(np.zeros((50, 50, 3), dtype=np.uint8), raise_errors=True)
+    assert engine.embed(np.zeros((50, 50, 3), dtype=np.uint8)) == []  # the server keeps swallowing it
+
+
+def test_raise_errors_on_unreadable_image():
+    engine = _engine(FakeDeepFace(result=[]))
+    with pytest.raises(ValueError):
+        engine.embed(b"not an image", raise_errors=True)
