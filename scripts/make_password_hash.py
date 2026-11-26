@@ -1,6 +1,6 @@
 """Print a bcrypt hash for ADMIN_PASSWORD_HASH in .env.
 
-Usage: .venv/Scripts/python scripts/make_password_hash.py
+Usage (Windows: .venv/Scripts/python, macOS: .venv/bin/python): python scripts/make_password_hash.py
 """
 
 import getpass

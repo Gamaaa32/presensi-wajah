@@ -1,6 +1,6 @@
 """Evaluate one model + detector on data/eval/ and write the results to reports/ (PRD section 7 F5).
 
-Usage: .venv/Scripts/python scripts/evaluate.py --model Facenet512 --detector opencv [--strategy min top3]
+Usage (Windows: .venv/Scripts/python, macOS: .venv/bin/python): python scripts/evaluate.py --model Facenet512 --detector opencv [--strategy min top3]
 
   gallery          data/faces/<person_id>/*      (the members' registered photos)
   known probes     data/eval/known/<nim>/*       (other photos of the members)

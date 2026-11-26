@@ -4,7 +4,7 @@ Expected layout:
     <folder>/members.csv        columns: nim,name
     <folder>/<nim>/*.jpg|jpeg|png
 
-Usage: .venv/Scripts/python scripts/register_from_folder.py data/import
+Usage (Windows: .venv/Scripts/python, macOS: .venv/bin/python): python scripts/register_from_folder.py data/import
 
 For every member: create/find the person, keep only photos with exactly one detected face,
 copy them to data/faces/<person_id>/ and store their embeddings (with the model name).

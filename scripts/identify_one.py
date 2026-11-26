@@ -1,6 +1,6 @@
 """Identify the largest face in one photo against the gallery in the database.
 
-Usage: .venv/Scripts/python scripts/identify_one.py <path-to-photo>
+Usage (Windows: .venv/Scripts/python, macOS: .venv/bin/python): python scripts/identify_one.py <path-to-photo>
 
 Prints the nearest person, the distance, the threshold and the decision. The photo is never displayed.
 """
@@ -60,7 +60,7 @@ def print_result(result: IdentifyResult, people: dict[int, tuple[str, str]], set
     print(f"Model      : {settings.model_name} | detector: {settings.detector_backend} | strategi: {settings.gallery_strategy}")
 
     if result.status == "empty_gallery":
-        print("Galeri kosong untuk model ini. Jalankan dulu: .venv/Scripts/python scripts/register_from_folder.py data/import")
+        print("Galeri kosong untuk model ini. Jalankan dulu scripts/register_from_folder.py data/import, atau daftarkan anggota lewat /admin/register.")
         return
     if result.status == "no_face":
         print("Wajah      : tidak terdeteksi")

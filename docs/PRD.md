@@ -39,6 +39,7 @@ Aturan kerja pengembangan:
 - PC **Windows** (x64), hanya CPU, tanpa GPU. Git Bash dan PowerShell tersedia.
 - **Keputusan v2.1 (mesin):** satu-satunya mesin pengembangan adalah PC Windows ini; tidak ada dukungan macOS/Apple Silicon. Spesifikasi (dicatat untuk README dan laporan): AMD Ryzen 7 9800X3D (8 core, 16 thread), RAM 32 GB, Windows 11 Pro 64-bit; seluruh inferensi di CPU tanpa akselerasi GPU.
 - **Python 3.11** (`py -3.11`), virtual environment `.venv`; panggil `.venv/Scripts/python` secara langsung.
+- **Keputusan v2.3 (MacBook):** selain PC Windows, proyek juga dijalankan di MacBook developer untuk registrasi anggota dan demo (Python 3.11, `.venv/bin/python`, versi paket dari `requirements.lock.txt`). Angka evaluasi dan latensi untuk laporan tetap diukur di PC Windows di atas. Pada satu waktu hanya satu mesin yang memegang data utama (`app.db` + `data/`); data disalin utuh, tidak digabung.
 - Gunakan `pathlib` dan path relatif terhadap root proyek; buka file teks dengan `encoding="utf-8"`.
 - Jika instalasi TensorFlow gagal karena path terlalu panjang, aktifkan Windows Long Paths atau pindahkan proyek ke path yang lebih pendek; jika gagal memuat DLL, pasang Microsoft Visual C++ Redistributable terbaru.
 - Periksa versi DeepFace yang terpasang dan sesuaikan pemanggilan API dengan versi tersebut. TensorFlow versi baru membutuhkan paket `tf-keras` untuk DeepFace.

@@ -21,7 +21,7 @@ Threshold yang dipakai sekarang masih nilai bawaan DeepFace (Facenet512: 0,30; A
 
 ## Prasyarat
 
-- Windows 64-bit, **Python 3.11**, Git. Hanya CPU (tanpa GPU).
+- Windows 64-bit **atau macOS** (MacBook dipakai untuk registrasi dan demo; lihat *Menjalankan di macOS*), **Python 3.11**, Git. Hanya CPU (tanpa GPU).
 - Spesifikasi PC pengembangan (untuk laporan): AMD Ryzen 7 9800X3D (8 core, 16 thread), RAM 32 GB, Windows 11 Pro 64-bit.
 - Webcam. Browser hanya mengizinkan kamera di `http://localhost` atau HTTPS, jadi buka aplikasi lewat `http://localhost:8000`
   (alamat IP seperti `http://192.168.x.x:8000` memblokir kamera).
@@ -34,7 +34,7 @@ Semua perintah dijalankan di PowerShell dari folder proyek (`presensi-wajah`).
 
 ```bash
 py -3.11 -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m pip install -r requirements.lock.txt
 Copy-Item .env.example .env
 ```
 
@@ -54,6 +54,19 @@ Isi `.env`:
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD_HASH` | akun admin (hash bcrypt) | `admin` / kosong |
 | `SECRET_KEY` | kunci penanda tangan cookie sesi | wajib diganti |
 | `DB_PATH` / `FACES_DIR` | file database SQLite / folder foto galeri | `app.db` / `data/faces` |
+
+## Menjalankan di macOS
+
+1. Pasang Python 3.11.x dari https://www.python.org/downloads/macos/, lalu jalankan sekali *Applications → Python 3.11 → Install Certificates.command*
+   (tanpa ini model tidak bisa diunduh).
+2. Salin folder proyek ke Mac (tanpa `.venv`). Salin juga **data** dari mesin yang sedang memegang data utama: `app.db` dan folder `data/`
+   (lewat flashdisk atau Google Drive berakses terbatas, bukan Git; hentikan server dulu sebelum menyalin `app.db`).
+3. Di Terminal, dari folder proyek: `bash scripts/setup_mac.sh` (membuat `.venv`, memasang versi yang sama dengan PC Windows, menjalankan tes).
+4. Isi `.env` (password admin dan `SECRET_KEY`, sama seperti di Windows), lalu jalankan `.venv/bin/python -m uvicorn app.main:app --port 8000`.
+5. Izinkan kamera untuk browser di *System Settings → Privacy & Security → Camera*.
+
+Semua perintah lain sama, dengan `.venv/bin/python` menggantikan `.venv\Scripts\python`. **Hanya satu mesin memegang data utama pada satu waktu**:
+setelah anggota mendaftar di Mac, salin `app.db` dan `data/` kembali ke PC sebelum evaluasi. Dua salinan yang diubah bersamaan tidak bisa digabung.
 
 ## Menjalankan
 
