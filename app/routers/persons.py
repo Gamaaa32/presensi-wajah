@@ -1,6 +1,8 @@
 """Members and their gallery photos (PRD section 7 F1 and section 9). Admin only.
 
-A photo is accepted only if it contains exactly one face. It is stored in <FACES_DIR>/<person_id>/
+A photo is accepted only if it contains exactly one significant face: detections smaller than
+BACKGROUND_FACE_RATIO x the largest one (people walking by in a classroom, small false detections)
+are ignored, but a second face of similar size is rejected. It is stored in <FACES_DIR>/<person_id>/
 (so embeddings can be recomputed if the model changes) together with its embedding for the active
 model, and the in-memory gallery is refreshed right away, so the person is recognised immediately.
 """
@@ -21,6 +23,7 @@ from pydantic import BaseModel, Field, field_validator
 from app.auth import require_admin
 from app.config import Settings, project_relative
 from app.db import embedding_to_blob, open_db
+from app.face.engine import significant_faces
 from app.face.matcher import decide
 from app.face.quality import check_face_quality
 from app.routers.recognize import RecognitionState, reload_gallery
@@ -32,6 +35,10 @@ MAX_PHOTOS = 20  # PRD: 15-20 gallery photos per member
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 JPEG_MAGIC = b"\xff\xd8\xff"
 NIM_PATTERN = r"^[A-Za-z0-9]{3,20}$"
+# A detected face counts as a "second person" only if its box area is at least this fraction of the
+# largest face. 0.25 = someone about twice as far from the camera (area scales with 1/distance^2).
+# Design parameter, not an evaluation result.
+BACKGROUND_FACE_RATIO = 0.25
 
 _upload_lock = threading.Lock()  # keeps "count < 20 -> save" atomic if two uploads arrive at once
 
@@ -214,7 +221,7 @@ def add_face(person_id: int, request: Request, frame: UploadFile = File(...), st
         if not state.model_ready:
             raise HTTPException(status_code=503, detail="model_not_ready")
 
-        faces = state.engine.embed(data)
+        faces = significant_faces(state.engine.embed(data), BACKGROUND_FACE_RATIO)  # largest first
         if not faces:
             raise _reject("no_face", "Wajah tidak terdeteksi. Pastikan wajah terlihat jelas dan cukup terang.")
         if len(faces) > 1:

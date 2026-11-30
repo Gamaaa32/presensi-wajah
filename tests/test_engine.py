@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from app.face.engine import FaceEngine, largest_face
+from app.face.engine import FaceEngine, largest_face, significant_faces
 
 
 def _face(w, h, confidence=0.9):
@@ -129,6 +129,15 @@ def test_multiple_faces_are_all_returned():
     faces = _engine(fake).embed(np.zeros((50, 50, 3), dtype=np.uint8))
     assert len(faces) == 2
     assert largest_face(faces)["area"]["w"] == 90
+
+
+def test_significant_faces_keeps_comparable_faces_largest_first():
+    def f(w):
+        return {"embedding": np.zeros(4, dtype=np.float32), "area": {"x": 0, "y": 0, "w": w, "h": w}, "confidence": 0.9}
+
+    assert significant_faces([], 0.25) == []
+    kept = significant_faces([f(40), f(100), f(50), f(49)], 0.25)  # 50x50 = exactly 25% of 100x100
+    assert [x["area"]["w"] for x in kept] == [100, 50]
 
 
 # ---- real model (slow) ------------------------------------------------------------------------

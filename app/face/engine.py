@@ -32,6 +32,19 @@ def largest_face(faces: list[FaceResult]) -> FaceResult | None:
     return max(faces, key=lambda f: f["area"]["w"] * f["area"]["h"])
 
 
+def significant_faces(faces: list[FaceResult], min_area_ratio: float) -> list[FaceResult]:
+    """Faces whose box area is at least `min_area_ratio` x the largest one, largest first.
+
+    Used by registration to ignore small background detections (people walking by further
+    away, small false detections) while still catching a second person standing close.
+    """
+    if not faces:
+        return []
+    by_size = sorted(faces, key=lambda f: f["area"]["w"] * f["area"]["h"], reverse=True)
+    largest_area = by_size[0]["area"]["w"] * by_size[0]["area"]["h"]
+    return [f for f in by_size if f["area"]["w"] * f["area"]["h"] >= min_area_ratio * largest_area]
+
+
 def _load_image(image: ImageInput) -> np.ndarray | None:
     """Turn a path, JPEG/PNG bytes or a BGR ndarray into a BGR ndarray; None if unreadable."""
     try:

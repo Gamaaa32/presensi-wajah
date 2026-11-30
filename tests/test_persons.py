@@ -157,6 +157,30 @@ def test_frames_without_exactly_one_face_are_rejected_and_nothing_is_saved(clien
     assert not person_dir(person_id).exists() or list(person_dir(person_id).iterdir()) == []
 
 
+def test_small_background_face_is_ignored_and_the_largest_face_is_stored(client, fake_engine):
+    person_id = create(client).json()["id"]
+    passer_by = face(vec(0, 1), w=50, h=50)  # 2500 px^2 < 25% of 120x120 = 3600 px^2
+    response = upload(client, fake_engine, person_id, [passer_by, face(vec(1, 0))])
+
+    assert response.status_code == 201
+    stored = rows("SELECT embedding FROM face_embeddings")
+    assert np.array_equal(blob_to_embedding(stored[0][0]), vec(1, 0))  # the big face, not the first listed
+
+
+def test_second_face_of_similar_size_is_still_rejected(client, fake_engine):
+    person_id = create(client).json()["id"]
+    neighbour = face(vec(0, 1), w=60, h=60)  # 3600 px^2 = exactly 25% -> counts as a second person
+    response = upload(client, fake_engine, person_id, [face(vec(1, 0)), neighbour])
+    assert response.status_code == 422 and response.json()["detail"]["reason"] == "multiple_faces"
+    assert rows("SELECT COUNT(*) FROM face_embeddings") == [(0,)]
+
+
+def test_strict_mode_ignores_a_small_background_face_too(client, fake_engine):
+    person_id = create(client).json()["id"]
+    response = upload_strict(client, fake_engine, person_id, [centred_face(vec(0, 1), w=20, h=20), centred_face(vec(1, 0))])
+    assert response.status_code == 201 and response.json()["strict"] is True
+
+
 def test_non_jpeg_corrupt_and_oversized_frames(client, fake_engine, monkeypatch):
     person_id = create(client).json()["id"]
     ok, png = cv2.imencode(".png", np.zeros((10, 10, 3), dtype=np.uint8))

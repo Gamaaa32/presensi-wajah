@@ -90,7 +90,7 @@ Hentikan server dengan `Ctrl+C`.
 
 1. **Daftarkan anggota.** Login → *Registrasi Wajah* → isi nama, NIM, centang persetujuan → ambil 15–20 foto dalam 5 pose
    (lurus, menoleh kiri, menoleh kanan, tersenyum, berkacamata bila ada), 4 foto per pose. Tekan *Ambil otomatis* agar foto diambil sendiri
-   saat wajah, posisi, cahaya, dan ketajaman sudah sesuai, atau *Ambil foto* untuk satu per satu. Frame tanpa wajah atau dengan lebih dari satu wajah ditolak.
+   saat wajah, posisi, cahaya, dan ketajaman sudah sesuai, atau *Ambil foto* untuk satu per satu. Frame tanpa wajah atau dengan lebih dari satu wajah ditolak; wajah kecil di latar (orang lalu-lalang) diabaikan, lihat *Keputusan teknis*.
    Anggota langsung dikenali di kiosk tanpa memulai ulang server.
    *Alternatif untuk uji awal:* taruh `members.csv` (`nim,name`) dan foto di `data/import/<nim>/`, lalu
    `.venv\Scripts\python scripts\register_from_folder.py data/import`.
@@ -213,6 +213,9 @@ docs/                PRD, urutan prompt, desain UI
   sehingga event loop tidak terblokir dan dua frame tidak diproses bersamaan.
 - **Embedding disimpan bersama `model_name`**; galeri hanya memuat embedding model aktif, dan embedding antar-model tidak pernah dibandingkan.
   Foto asli disimpan di `data/faces/<id>/` agar embedding bisa dihitung ulang jika model diganti.
+- **Wajah di latar saat registrasi:** hanya wajah dengan luas kotak ≥ 25% wajah terbesar yang dihitung (`BACKGROUND_FACE_RATIO`
+  di `app/routers/persons.py`), dan yang disimpan selalu wajah terbesar. Orang yang lewat ±2× lebih jauh dari kamera (luas ±¼) diabaikan,
+  sehingga registrasi bisa dilakukan di kelas; orang yang berdiri sejajar tetap membuat foto ditolak. Angka 25% adalah parameter desain, bukan hasil evaluasi.
 - **Anggota baru setelah sesi berakhir** tidak dianggap "Tidak hadir" di rekap sesi lama.
 - **Keamanan:** satu akun admin; password di-hash bcrypt; cookie sesi `HttpOnly`, `SameSite=Lax`, berlaku 8 jam, ditandatangani `SECRET_KEY`
   (berhenti berlaku jika `SECRET_KEY`, username, atau hash password diganti). Folder `app/static/admin/` sengaja tidak disajikan sebagai
@@ -224,6 +227,8 @@ docs/                PRD, urutan prompt, desain UI
 - Tidak ada pembatasan percobaan login. Logout hanya menghapus cookie di browser; cookie yang sudah tersalin tetap berlaku sampai kedaluwarsa.
 - Tidak ada anti-spoofing (foto/layar ponsel bisa mengelabui), tidak ada dukungan CCTV atau banyak kamera, dan hanya satu role (admin).
 - Detector `opencv` (Haar cascade) cepat tetapi lemah untuk wajah miring atau kecil; perbandingan dengan `yunet` dan `retinaface` dilakukan di M4.
+  Di ruangan dengan jendela/tirai bergaris, `opencv` pernah mendeteksi "wajah" palsu yang **lebih besar** dari wajah asli; kiosk lalu memproses
+  kotak palsu itu (hasil "Tidak dikenal"). Aturan ukuran di atas tidak menolong kasus ini, dan skor keyakinan `opencv` tidak cukup membedakan.
 - Mode *Ambil otomatis* tidak bisa memastikan arah kepala, senyum, atau kacamata (detector `opencv` hanya memberi kotak wajah). Batas kualitasnya
   di `app/face/quality.py` adalah penyetelan awal, bukan hasil evaluasi. Penjaga identitasnya hanya mengenali anggota yang sudah punya foto galeri.
 - Jangan menjalankan `register_from_folder.py` lagi setelah registrasi lewat web: skrip itu mengganti embedding anggota dengan foto di `data/import`.
