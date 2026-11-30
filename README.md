@@ -215,7 +215,9 @@ docs/                PRD, urutan prompt, desain UI
   Foto asli disimpan di `data/faces/<id>/` agar embedding bisa dihitung ulang jika model diganti.
 - **Wajah di latar saat registrasi:** hanya wajah dengan luas kotak ≥ 25% wajah terbesar yang dihitung (`BACKGROUND_FACE_RATIO`
   di `app/routers/persons.py`), dan yang disimpan selalu wajah terbesar. Orang yang lewat ±2× lebih jauh dari kamera (luas ±¼) diabaikan,
-  sehingga registrasi bisa dilakukan di kelas; orang yang berdiri sejajar tetap membuat foto ditolak. Angka 25% adalah parameter desain, bukan hasil evaluasi.
+  sehingga registrasi bisa dilakukan di kelas; orang yang berdiri sejajar tetap membuat foto ditolak. Wajah kedua yang lebih sempit dari
+  12% lebar frame (batas `MIN_FACE_WIDTH` mode otomatis) juga diabaikan: di uji MacBook, `opencv` kadang tidak menemukan wajah asli dan
+  malah menemukan 2 kotak palsu ±55 px di latar. Angka 25% dan 12% adalah parameter desain, bukan hasil evaluasi.
 - **Anggota baru setelah sesi berakhir** tidak dianggap "Tidak hadir" di rekap sesi lama.
 - **Keamanan:** satu akun admin; password di-hash bcrypt; cookie sesi `HttpOnly`, `SameSite=Lax`, berlaku 8 jam, ditandatangani `SECRET_KEY`
   (berhenti berlaku jika `SECRET_KEY`, username, atau hash password diganti). Folder `app/static/admin/` sengaja tidak disajikan sebagai

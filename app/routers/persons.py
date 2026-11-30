@@ -2,7 +2,8 @@
 
 A photo is accepted only if it contains exactly one significant face: detections smaller than
 BACKGROUND_FACE_RATIO x the largest one (people walking by in a classroom, small false detections)
-are ignored, but a second face of similar size is rejected. It is stored in <FACES_DIR>/<person_id>/
+are ignored, and so is any second face narrower than quality.MIN_FACE_WIDTH of the frame; a second
+face of similar, usable size is rejected. It is stored in <FACES_DIR>/<person_id>/
 (so embeddings can be recomputed if the model changes) together with its embedding for the active
 model, and the in-memory gallery is refreshed right away, so the person is recognised immediately.
 """
@@ -25,7 +26,7 @@ from app.config import Settings, project_relative
 from app.db import embedding_to_blob, open_db
 from app.face.engine import significant_faces
 from app.face.matcher import decide
-from app.face.quality import check_face_quality
+from app.face.quality import MIN_FACE_WIDTH, check_face_quality
 from app.routers.recognize import RecognitionState, reload_gallery
 
 logger = logging.getLogger(__name__)
@@ -222,6 +223,10 @@ def add_face(person_id: int, request: Request, frame: UploadFile = File(...), st
             raise HTTPException(status_code=503, detail="model_not_ready")
 
         faces = significant_faces(state.engine.embed(data), BACKGROUND_FACE_RATIO)  # largest first
+        # A second face narrower than the smallest face auto-capture would accept is background too
+        # (small false detections of objects, often in pairs, when the real face is not detected).
+        min_width = MIN_FACE_WIDTH * image.shape[1]
+        faces = faces[:1] + [f for f in faces[1:] if f["area"]["w"] >= min_width]
         if not faces:
             raise _reject("no_face", "Wajah tidak terdeteksi. Pastikan wajah terlihat jelas dan cukup terang.")
         if len(faces) > 1:

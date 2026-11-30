@@ -175,6 +175,14 @@ def test_second_face_of_similar_size_is_still_rejected(client, fake_engine):
     assert rows("SELECT COUNT(*) FROM face_embeddings") == [(0,)]
 
 
+def test_two_small_background_detections_do_not_count_as_two_faces(client, fake_engine):
+    # Seen on a real 1280x720 frame: two ~55 px false detections, the real face not detected.
+    person_id = create(client).json()["id"]
+    response = upload_strict(client, fake_engine, person_id, [centred_face(vec(1), w=30, h=30), centred_face(vec(0, 1), w=28, h=28)])
+    assert response.json()["detail"]["reason"] == "face_too_small"  # 30 px < 12% of 320 px; not "multiple_faces"
+    assert rows("SELECT COUNT(*) FROM face_embeddings") == [(0,)]
+
+
 def test_strict_mode_ignores_a_small_background_face_too(client, fake_engine):
     person_id = create(client).json()["id"]
     response = upload_strict(client, fake_engine, person_id, [centred_face(vec(0, 1), w=20, h=20), centred_face(vec(1, 0))])
