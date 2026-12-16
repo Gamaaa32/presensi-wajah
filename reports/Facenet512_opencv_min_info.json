@@ -1,0 +1,72 @@
+{
+  "model": "Facenet512",
+  "detector": "opencv",
+  "created": "2026-12-16T19:56:50",
+  "machine": {
+    "cpu": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+    "system": "Windows-10-10.0.26200-SP0",
+    "python": "3.11.9"
+  },
+  "deepface": "0.0.105",
+  "probe_width": 640,
+  "data_fingerprint": "5c992b5b27c2e92f",
+  "photos": {
+    "gallery/2902565512": 20,
+    "gallery/2902635613": 20,
+    "gallery/2902648553": 20,
+    "known/2902565512": 15,
+    "known/2902635613": 11,
+    "known/2902648553": 24,
+    "unknown/imsfd": 218,
+    "unknown/lfw": 200,
+    "unknown/local": 1
+  },
+  "no_face_gallery": 0,
+  "multiple_faces": {
+    "gallery": 19,
+    "known": 1,
+    "unknown": 17
+  },
+  "embeddings_computed_now": 12,
+  "warnings": [
+    "Facenet512_opencv_min_info.json dihitung dari data yang berbeda; samakan datanya sebelum membandingkan di summary.csv.",
+    "Facenet512_opencv_top3_info.json dihitung dari data yang berbeda; samakan datanya sebelum membandingkan di summary.csv."
+  ],
+  "strategy": "min",
+  "gallery_used": {
+    "2902565512": 20,
+    "2902648553": 20,
+    "2902635613": 20
+  },
+  "no_face": {
+    "known": 9,
+    "unknown": 15
+  },
+  "wrong_id_at_eer": 10,
+  "latency_seconds": {
+    "known": {
+      "mean": 0.10785199600046326,
+      "n": 50
+    },
+    "unknown": {
+      "mean": 0.10194185322194105,
+      "n": 419
+    }
+  },
+  "summary": {
+    "model": "Facenet512",
+    "detector": "opencv",
+    "strategi": "min",
+    "n_known": 50,
+    "n_unknown": 419,
+    "threshold_eer": 0.46819999999999995,
+    "eer": 0.24,
+    "far": 0.23627684964200477,
+    "frr": 0.24,
+    "threshold_far_min": 0.24,
+    "far_min": 0.0,
+    "frr_at_far_min": 0.44,
+    "latency_mean": 0.10257193240941677,
+    "latency_sd": 0.028190401735703724
+  }
+}
