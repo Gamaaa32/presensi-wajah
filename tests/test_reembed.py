@@ -136,3 +136,59 @@ def test_backup_holds_old_embeddings(env):
 def test_empty_gallery_returns_error(env):
     assert run(env["conn"], FakeEngine({}), "VGG-Face", env["db"], env["root"], dry_run=False) == 1
     assert backups(env) == []
+
+
+# ---- --from-model (model change) ----------------------------------------------------------------
+
+@pytest.fixture
+def facenet_only(env):
+    env["conn"].execute("DELETE FROM face_embeddings WHERE model_name = 'ArcFace'")
+    env["conn"].commit()
+    return env
+
+
+def test_from_model_adds_rows_for_new_model(facenet_only):
+    env = facenet_only
+    before = snapshot(env["conn"])
+    engine = FakeEngine({"a.jpg": [face(2.0)], "b.jpg": [face(3.0)]})
+    assert run(env["conn"], engine, "ArcFace", env["db"], env["root"], dry_run=False, from_model=MODEL) == 0
+    after = snapshot(env["conn"])
+    assert after[: len(before)] == before  # Facenet512 rows untouched
+    new = after[len(before):]
+    assert [r[2] for r in new] == ["ArcFace", "ArcFace"]
+    assert [(r[1], r[4]) for r in new] == [(r[1], r[4]) for r in before]  # same person and photo
+    assert embeddings(env["conn"], "ArcFace") == [2.0, 3.0]
+    assert len(backups(env)) == 1
+
+
+def test_from_model_refuses_when_target_has_embeddings(env, capsys):
+    before = snapshot(env["conn"])  # env already holds one ArcFace row
+    engine = FakeEngine({"a.jpg": [face(2.0)], "b.jpg": [face(3.0)]})
+    assert run(env["conn"], engine, "ArcFace", env["db"], env["root"], dry_run=False, from_model=MODEL) == 1
+    assert snapshot(env["conn"]) == before
+    assert engine.calls == []
+    assert "sudah punya 1 embedding" in capsys.readouterr().out
+
+
+def test_from_model_same_as_target_refused(facenet_only):
+    env = facenet_only
+    before = snapshot(env["conn"])
+    assert run(env["conn"], FakeEngine({}), MODEL, env["db"], env["root"], dry_run=False, from_model=MODEL) == 1
+    assert snapshot(env["conn"]) == before
+
+
+def test_from_model_no_face_adds_nothing(facenet_only):
+    env = facenet_only
+    before = snapshot(env["conn"])
+    engine = FakeEngine({"a.jpg": [face(2.0)]})
+    assert run(env["conn"], engine, "ArcFace", env["db"], env["root"], dry_run=False, from_model=MODEL) == 1
+    assert snapshot(env["conn"]) == before
+    assert backups(env) == []
+
+
+def test_from_model_dry_run_adds_nothing(facenet_only):
+    env = facenet_only
+    before = snapshot(env["conn"])
+    engine = FakeEngine({"a.jpg": [face(2.0)], "b.jpg": [face(3.0)]})
+    assert run(env["conn"], engine, "ArcFace", env["db"], env["root"], dry_run=True, from_model=MODEL) == 0
+    assert snapshot(env["conn"]) == before

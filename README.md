@@ -13,11 +13,11 @@ pada *face embedding* dari model DeepFace yang sudah dilatih (**tidak ada pelati
 | M1 | Lingkungan, engine wajah, matcher, impor galeri, uji satu foto | selesai |
 | M2 | Server, `/api/recognize`, halaman absensi (kiosk) | selesai |
 | M3 | Login admin, sesi, rekap, export, registrasi via web, dashboard | selesai |
-| M4 | Evaluasi FAR/FRR/EER dan pemilihan model/threshold, Docker | script evaluasi selesai; belum dijalankan pada data nyata; Docker belum |
+| M4 | Evaluasi FAR/FRR/EER dan pemilihan model/threshold, Docker | evaluasi selesai (3 konfigurasi, `reports/`); final ArcFace + yunet, threshold 0,47; Docker belum |
 | M5 | Finalisasi, bahan laporan | belum |
 
-Angka FAR, FRR, EER, akurasi, dan latensi **belum dievaluasi**; semuanya baru ada setelah `scripts/evaluate.py` dijalankan di M4.
-Threshold yang dipakai sekarang masih nilai bawaan DeepFace (Facenet512: 0,30; ArcFace: 0,68), bukan hasil evaluasi.
+Angka FAR, FRR, EER, dan latensi ada di `reports/summary.csv` (diukur di PC Windows, CPU). Sejak 18 Des 2026 aplikasi memakai
+ArcFace + `yunet` dengan threshold 0,47 (bukan bawaan DeepFace 0,68, yang pada evaluasi menerima terlalu banyak orang asing).
 
 ## Prasyarat
 
@@ -46,7 +46,7 @@ Isi `.env`:
 
 | Variabel | Arti | Bawaan |
 |---|---|---|
-| `MODEL_NAME` | model embedding (`Facenet512`, `ArcFace`) | `Facenet512` |
+| `MODEL_NAME` | model embedding (`Facenet512`, `ArcFace`); dipakai `ArcFace` sejak 18 Des 2026. **Setelah mengganti, jalankan `scripts/reembed_gallery.py --from-model <model lama>`** | `Facenet512` |
 | `DETECTOR_BACKEND` | detector wajah (`opencv`, `retinaface`, `yunet`); dipakai `yunet` sejak 18 Des 2026. **Setelah mengganti, jalankan `scripts/reembed_gallery.py`** | `opencv` |
 | `THRESHOLD` | batas jarak cosine; kosong = bawaan model | kosong |
 | `GALLERY_STRATEGY` | `min` (jarak terkecil) atau `top3` (rata-rata 3 terkecil) | `min` |
@@ -64,8 +64,8 @@ Isi `.env`:
 3. Di Terminal, dari folder proyek: `bash scripts/setup_mac.sh` (membuat `.venv`, memasang versi yang sama dengan PC Windows, menjalankan tes).
 4. Isi `.env` (password admin dan `SECRET_KEY`, sama seperti di Windows), lalu jalankan `.venv/bin/python -m uvicorn app.main:app --port 8000`.
 5. Izinkan kamera untuk browser di *System Settings → Privacy & Security → Camera*.
-6. Detector `yunet` memakai bobot `face_detection_yunet_2023mar.onnx` (±230 KB). Salin dari `~/.deepface/weights/` di PC ke folder yang sama di Mac
-   bila Mac tidak bisa mengunduhnya sendiri.
+6. Detector `yunet` memakai bobot `face_detection_yunet_2023mar.onnx` (±230 KB) dan model ArcFace memakai `arcface_weights.h5`.
+   Salin keduanya dari `~/.deepface/weights/` di PC ke folder yang sama di Mac bila Mac tidak bisa mengunduhnya sendiri.
 
 Semua perintah lain sama, dengan `.venv/bin/python` menggantikan `.venv\Scripts\python`. **Hanya satu mesin memegang data utama pada satu waktu**:
 setelah anggota mendaftar di Mac, salin `app.db` dan `data/` kembali ke PC sebelum evaluasi. Dua salinan yang diubah bersamaan tidak bisa digabung.
@@ -106,6 +106,9 @@ Hentikan server dengan `Ctrl+C`.
    potongan wajah. Setelah mengubah `DETECTOR_BACKEND` (atau `MODEL_NAME`) di `.env`: hentikan server, lalu
    `.venv\Scripts\python scripts\reembed_gallery.py --dry-run` (cek saja) dan `.venv\Scripts\python scripts\reembed_gallery.py`
    (database dicadangkan otomatis ke `app-backup-<tanggal-jam>.db`). Bila ada satu foto galeri tanpa wajah, database tidak diubah sama sekali.
+   Setelah mengubah `MODEL_NAME`, model baru belum punya embedding galeri (embedding tidak dibandingkan antar-model), jadi pakai
+   `scripts\reembed_gallery.py --from-model <model lama>`: embedding model baru dibuat dari foto galeri yang sama dan **ditambahkan**;
+   embedding model lama tetap ada, sehingga kembali ke model lama cukup dengan mengubah `.env` lagi.
 
 Dashboard menampilkan rekap kehadiran per anggota, sesi aktif (buka/tutup), konfigurasi model (hanya-baca; ubah lewat `.env`),
 kejadian unknown, absensi terbaru, daftar anggota (registrasi ulang, hapus), dan riwayat sesi.
@@ -242,7 +245,7 @@ docs/                PRD, urutan prompt, desain UI
   di `app/face/quality.py` disetel dengan `opencv` dan merupakan penyetelan awal, bukan hasil evaluasi. Penjaga identitasnya hanya mengenali anggota yang sudah punya foto galeri.
 - Jangan menjalankan `register_from_folder.py` lagi setelah registrasi lewat web: skrip itu mengganti embedding anggota dengan foto di `data/import`.
 - Hasil evaluasi (PC Windows, `reports/`) memakai probe dikenal sedikit (50 foto, 3 anggota) dan threshold dipilih pada data yang sama.
-  Galeri Fariel masih membuat probenya dikenali sebagai Christofer (10 dari 11 probe pada evaluasi YuNet); perlu registrasi ulang.
+  Dengan Facenet512, probe Fariel dikenali sebagai Christofer (10 dari 11 pada evaluasi YuNet); dengan ArcFace tidak ada salah identitas.
 
 ## Docker
 
