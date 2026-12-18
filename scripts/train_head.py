@@ -6,8 +6,10 @@ triplet loss on data/train/ only; the epoch with the lowest VALIDATION loss is k
 The web application is not changed.
 
 Run scripts/prepare_train_data.py first, then: python scripts/train_head.py
+A variant with other settings: python scripts/train_head.py --lr 1e-3 --keep-close 0.001 --out reports_ft_v2
 """
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -54,7 +56,7 @@ def triplet_loss(x, labels, weights):
     return tf.reduce_mean(tf.nn.relu(farthest_same - nearest_other + MARGIN))
 
 
-def train(x_train, y_train, x_val, y_val, epochs=EPOCHS):
+def train(x_train, y_train, x_val, y_val, epochs=EPOCHS, learning_rate=LEARNING_RATE, keep_close=KEEP_CLOSE):
     """Returns (best weights, history [(epoch, train_loss, val_loss)])."""
     import tensorflow as tf
 
@@ -62,7 +64,7 @@ def train(x_train, y_train, x_val, y_val, epochs=EPOCHS):
     rng = np.random.default_rng(SEED)
     identity = tf.eye(x_train.shape[1])
     weights = tf.Variable(identity)
-    optimizer = tf.keras.optimizers.Adam(LEARNING_RATE)
+    optimizer = tf.keras.optimizers.Adam(learning_rate)
     val_batches = batches(y_val, np.random.default_rng(SEED))  # fixed, so epochs are comparable
 
     def mean_loss(x, y, groups):
@@ -76,7 +78,7 @@ def train(x_train, y_train, x_val, y_val, epochs=EPOCHS):
         for index in batches(y_train, rng):
             with tf.GradientTape() as tape:
                 loss = triplet_loss(x_train[index], y_train[index], weights)
-                total = loss + KEEP_CLOSE * tf.reduce_sum(tf.square(weights - identity))
+                total = loss + keep_close * tf.reduce_sum(tf.square(weights - identity))
             optimizer.apply_gradients([(tape.gradient(total, weights), weights)])
             losses.append(float(loss))
         history.append((epoch, float(np.mean(losses)), mean_loss(x_val, y_val, val_batches)))
@@ -132,12 +134,19 @@ def apply_head(entries: dict, weights: np.ndarray) -> dict:
 
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lr", type=float, default=LEARNING_RATE)
+    parser.add_argument("--keep-close", type=float, default=KEEP_CLOSE)
+    parser.add_argument("--out", default="reports_ft", help="output folder, relative to the project root")
+    args = parser.parse_args()
     settings = evaluate.get_settings()
-    out = ROOT / "reports_ft"
+    out = ROOT / args.out
+    print(f"learning rate {args.lr}, keep_close {args.keep_close}, keluaran {args.out}/")
     names: dict = {}
     x_train, y_train = load_part("train", names)
     x_val, y_val = load_part("val", names)
-    weights, history = train(x_train, y_train, x_val, y_val)
+    weights, history = train(x_train, y_train, x_val, y_val, learning_rate=args.lr,
+                             keep_close=args.keep_close)
     out.mkdir(exist_ok=True)
     np.savez(out / "head.npz", weights=weights)
     evaluate.pd.DataFrame(history, columns=["epoch", "train_loss", "val_loss"]).to_csv(out / "loss.csv", index=False)

@@ -4,6 +4,7 @@ data/*
 *.db
 *.sqlite3
 reports/cache/
+reports_ft*/*/cache/
 
 # python
 .venv/
