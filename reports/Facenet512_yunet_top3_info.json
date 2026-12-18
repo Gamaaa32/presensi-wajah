@@ -1,0 +1,71 @@
+{
+  "model": "Facenet512",
+  "detector": "yunet",
+  "created": "2026-12-18T19:47:20",
+  "machine": {
+    "cpu": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+    "system": "Windows-10-10.0.26200-SP0",
+    "python": "3.11.9"
+  },
+  "deepface": "0.0.105",
+  "probe_width": 640,
+  "data_fingerprint": "d5f4ac6e569a1993",
+  "photos": {
+    "gallery/2902565512": 20,
+    "gallery/2902635613": 20,
+    "gallery/2902648553": 20,
+    "known/2902565512": 15,
+    "known/2902635613": 11,
+    "known/2902648553": 24,
+    "unknown/imsfd": 218,
+    "unknown/lfw": 5747,
+    "unknown/local": 1
+  },
+  "no_face_gallery": 0,
+  "multiple_faces": {
+    "unknown": 278
+  },
+  "embeddings_computed_now": 6076,
+  "warnings": [],
+  "strategy": "top3",
+  "gallery_used": {
+    "2902565512": 20,
+    "2902648553": 20,
+    "2902635613": 20
+  },
+  "no_face": {
+    "known": 0,
+    "unknown": 70
+  },
+  "wrong_id_at_eer": 12,
+  "latency_seconds": {
+    "known": {
+      "mean": 0.0965838480003731,
+      "n": 50
+    },
+    "unknown": {
+      "mean": 0.0896644793998928,
+      "n": 5966
+    }
+  },
+  "summary": {
+    "model": "Facenet512",
+    "detector": "yunet",
+    "strategi": "top3",
+    "n_known": 50,
+    "n_unknown": 5966,
+    "threshold_eer": 0.39707093096896773,
+    "eer": 0.005858138062064599,
+    "far": 0.006034193764666443,
+    "frr": 0.0,
+    "threshold_far_min": 0.19,
+    "far_min": 0.0,
+    "frr_at_far_min": 0.48,
+    "latency_mean": 0.08972198745009627,
+    "latency_sd": 0.01965594335793308,
+    "accuracy": 0.9920212765957447,
+    "precision": 0.4418604651162791,
+    "recall": 0.76,
+    "f1": 0.5588235294117647
+  }
+}
