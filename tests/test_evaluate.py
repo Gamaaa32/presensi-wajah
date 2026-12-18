@@ -126,6 +126,10 @@ def test_summary_matches_hand_computation(data, monkeypatch):
     assert row["far"] == pytest.approx(1 / 3) and row["frr"] == pytest.approx(0.25)  # evaluated at 0.3075 itself
     assert (row["threshold_far_min"], row["far_min"], row["frr_at_far_min"]) == (0.21, 0.0, 0.25)
     assert row["latency_mean"] >= 0 and row["latency_sd"] >= 0
+    # at 0.3075: correct 2 (a1, b1), wrong_id 1 (a2), unknown accepted 1 (u1), unknown rejected 2 (u2, u3)
+    assert row["accuracy"] == pytest.approx(4 / 7)  # (2 correct + 2 rejected unknown) / 7 probes
+    assert row["precision"] == pytest.approx(2 / 4)  # 2 correct / (2 + 1 wrong_id + 1 fa)
+    assert row["recall"] == pytest.approx(2 / 4) and row["f1"] == pytest.approx(0.5)
 
 
 def test_sweep_csv(data, monkeypatch):
@@ -137,6 +141,8 @@ def test_sweep_csv(data, monkeypatch):
     assert sweep.loc[0.25, "wrong_id"] == 1 and sweep.loc[0.25, "correct"] == 2 and sweep.loc[0.25, "fr"] == 1
     assert sweep.loc[0.31, "far_local"] == 0.5 and sweep.loc[0.31, "far_lfw"] == 0.0
     assert sweep.loc[1.0, "far"] == pytest.approx(2 / 3)  # the face-less unknown probe is never accepted
+    assert math.isnan(sweep.loc[0.0, "precision"]) and sweep.loc[0.0, "recall"] == 0.0  # nothing accepted yet
+    assert sweep.loc[0.25, "precision"] == pytest.approx(2 / 3) and sweep.loc[0.25, "accuracy"] == pytest.approx(5 / 7)
 
 
 def test_confusion_matrix_at_eer(data, monkeypatch):

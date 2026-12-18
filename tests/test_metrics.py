@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from app.metrics import (
+    classification,
     confusion_matrix,
     equal_error_rate,
     lowest_far_index,
@@ -157,3 +158,20 @@ def test_confusion_matrix_by_hand():
 def test_confusion_matrix_rejects_unequal_lengths():
     with pytest.raises(ValueError):
         confusion_matrix(["A"], [], rows=["A"], columns=["A"])
+
+
+# ---- accuracy, precision, recall, F1 ----------------------------------------------------------
+
+def test_classification_by_hand():
+    # at 0.35: correct 0.10 + 0.20, wrong_id 0.25, rejected 0.40 + 0.60; unknown 0.30 accepted, 3 rejected
+    c = classification(rates_at(0.35, KNOWN, CORRECT, UNKNOWN), len(KNOWN), len(UNKNOWN))
+    assert c.accuracy == pytest.approx(5 / 9)  # (2 correct + 3 rejected unknown) / 9
+    assert c.precision == pytest.approx(2 / 4)  # wrong_id and the accepted stranger are both false positives
+    assert c.recall == pytest.approx(2 / 5)
+    assert c.f1 == pytest.approx(2 * 0.5 * 0.4 / 0.9)
+
+
+def test_classification_when_nothing_is_accepted():
+    c = classification(rates_at(0.0, KNOWN, CORRECT, UNKNOWN), len(KNOWN), len(UNKNOWN))
+    assert math.isnan(c.precision) and math.isnan(c.f1)  # 0/0 is undefined, not 0 or 1
+    assert c.recall == 0.0 and c.accuracy == pytest.approx(4 / 9)  # only the 4 rejected unknown are right

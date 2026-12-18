@@ -53,6 +53,8 @@ UNKNOWN_LABEL = "unknown"
 SUMMARY_COLUMNS = [
     "model", "detector", "strategi", "n_known", "n_unknown", "threshold_eer", "eer", "far", "frr",
     "threshold_far_min", "far_min", "frr_at_far_min", "latency_mean", "latency_sd",
+    # added after the PRD (developer, 17 Dec 2026): open-set accuracy/precision/recall/F1 at threshold_eer
+    "accuracy", "precision", "recall", "f1",
 ]
 FAR_COLOR, FRR_COLOR = "#1572C4", "#B35A00"  # validated for colour-blind separation; lines also differ in style
 
@@ -318,6 +320,8 @@ def evaluate_strategy(photos, entries, strategy, members, model, detector, repor
     eer = metrics.equal_error_rate(grid, far, frr)
     at_eer = metrics.rates_at(eer.threshold, known_d, correct, unknown_d) if not math.isnan(eer.threshold) else None
     i_min = metrics.lowest_far_index(grid, far, frr)
+    scores_at = metrics.classification_sweep(rates, len(known), len(unknown))
+    at_eer_scores = metrics.classification(at_eer, len(known), len(unknown)) if at_eer else None
     latencies = np.array([s.seconds for s in scores])
 
     # ---- per-configuration sweep CSV
@@ -325,6 +329,8 @@ def evaluate_strategy(photos, entries, strategy, members, model, detector, repor
         "threshold": grid, "far": far, "frr": frr,
         "fa": [r.fa for r in rates], "fr": [r.fr for r in rates],
         "wrong_id": [r.wrong_id for r in rates], "correct": [r.correct for r in rates],
+        "accuracy": [c.accuracy for c in scores_at], "precision": [c.precision for c in scores_at],
+        "recall": [c.recall for c in scores_at], "f1": [c.f1 for c in scores_at],
     })
     table.insert(0, "n_unknown", len(unknown))
     table.insert(0, "n_known", len(known))
@@ -363,6 +369,7 @@ def evaluate_strategy(photos, entries, strategy, members, model, detector, repor
         "threshold_far_min": float(grid[i_min]), "far_min": float(far[i_min]), "frr_at_far_min": float(frr[i_min]),
         "latency_mean": float(latencies.mean()),
         "latency_sd": float(latencies.std(ddof=1)) if latencies.size > 1 else math.nan,
+        **(at_eer_scores._asdict() if at_eer_scores else dict.fromkeys(metrics.Classification._fields, math.nan)),
     }
     info = dict(base_info)
     info.update({

@@ -1,7 +1,7 @@
 {
   "model": "Facenet512",
   "detector": "opencv",
-  "created": "2026-12-16T19:56:50",
+  "created": "2026-12-18T16:21:32",
   "machine": {
     "cpu": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
     "system": "Windows-10-10.0.26200-SP0",
@@ -9,7 +9,7 @@
   },
   "deepface": "0.0.105",
   "probe_width": 640,
-  "data_fingerprint": "5c992b5b27c2e92f",
+  "data_fingerprint": "d5f4ac6e569a1993",
   "photos": {
     "gallery/2902565512": 20,
     "gallery/2902635613": 20,
@@ -18,16 +18,16 @@
     "known/2902635613": 11,
     "known/2902648553": 24,
     "unknown/imsfd": 218,
-    "unknown/lfw": 200,
+    "unknown/lfw": 5747,
     "unknown/local": 1
   },
   "no_face_gallery": 0,
   "multiple_faces": {
     "gallery": 19,
     "known": 1,
-    "unknown": 17
+    "unknown": 473
   },
-  "embeddings_computed_now": 12,
+  "embeddings_computed_now": 5547,
   "warnings": [
     "Facenet512_opencv_min_info.json dihitung dari data yang berbeda; samakan datanya sebelum membandingkan di summary.csv.",
     "Facenet512_opencv_top3_info.json dihitung dari data yang berbeda; samakan datanya sebelum membandingkan di summary.csv."
@@ -40,17 +40,17 @@
   },
   "no_face": {
     "known": 9,
-    "unknown": 15
+    "unknown": 167
   },
-  "wrong_id_at_eer": 10,
+  "wrong_id_at_eer": 12,
   "latency_seconds": {
     "known": {
-      "mean": 0.10785199600046326,
+      "mean": 0.10785006600044653,
       "n": 50
     },
     "unknown": {
-      "mean": 0.10194185322194105,
-      "n": 419
+      "mean": 0.08992156084478174,
+      "n": 5966
     }
   },
   "summary": {
@@ -58,15 +58,19 @@
     "detector": "opencv",
     "strategi": "min",
     "n_known": 50,
-    "n_unknown": 419,
-    "threshold_eer": 0.46819999999999995,
-    "eer": 0.24,
-    "far": 0.23627684964200477,
-    "frr": 0.24,
-    "threshold_far_min": 0.24,
+    "n_unknown": 5966,
+    "threshold_eer": 0.6445057471264368,
+    "eer": 0.2,
+    "far": 0.19946362722091854,
+    "frr": 0.2,
+    "threshold_far_min": 0.17,
     "far_min": 0.0,
-    "frr_at_far_min": 0.44,
-    "latency_mean": 0.10257193240941677,
-    "latency_sd": 0.028190401735703724
+    "frr_at_far_min": 0.58,
+    "latency_mean": 0.09007056770279091,
+    "latency_sd": 0.025473659394239567,
+    "accuracy": 0.7985372340425532,
+    "precision": 0.022764227642276424,
+    "recall": 0.56,
+    "f1": 0.043750000000000004
   }
 }

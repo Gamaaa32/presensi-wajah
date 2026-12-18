@@ -13,6 +13,7 @@ system. A probe without a detected face has distance infinity, so it is rejected
     A known probe accepted as the wrong member is counted as wrong_id: neither correct nor a rejection.
 """
 
+import math
 from typing import NamedTuple
 
 import numpy as np
@@ -67,6 +68,42 @@ def rates_at(threshold: float, known_distances, known_correct, unknown_distances
 
 def sweep(thresholds, known_distances, known_correct, unknown_distances) -> list[Rates]:
     return [rates_at(t, known_distances, known_correct, unknown_distances) for t in thresholds]
+
+
+class Classification(NamedTuple):
+    accuracy: float
+    precision: float
+    recall: float
+    f1: float
+
+
+def classification(rates: Rates, n_known: int, n_unknown: int) -> Classification:
+    """Accuracy, precision, recall and F1 for open-set recognition at one threshold.
+
+    Only "accepted as the right member" (rates.correct) is a true positive. Everything else the
+    system accepts is a false positive: a member taken for another member (rates.wrong_id) and an
+    unknown person let in (rates.fa). An unknown probe that is rejected is a true negative.
+
+        accuracy  = (correct + rejected unknown) / all probes
+        precision = correct / everything accepted
+        recall    = correct / all known probes
+        f1        = harmonic mean of precision and recall
+
+    A value that would divide by zero is math.nan (like an undefined EER), never a made-up 0 or 1.
+    """
+    accepted = rates.correct + rates.wrong_id + rates.fa
+    accuracy = (rates.correct + n_unknown - rates.fa) / (n_known + n_unknown)
+    precision = rates.correct / accepted if accepted else math.nan
+    recall = rates.correct / n_known
+    if math.isnan(precision) or precision + recall == 0:
+        f1 = math.nan
+    else:
+        f1 = 2 * precision * recall / (precision + recall)
+    return Classification(accuracy, precision, recall, f1)
+
+
+def classification_sweep(rates: list[Rates], n_known: int, n_unknown: int) -> list[Classification]:
+    return [classification(r, n_known, n_unknown) for r in rates]
 
 
 def equal_error_rate(thresholds, far, frr) -> EqualErrorRate:
