@@ -47,7 +47,7 @@ Isi `.env`:
 | Variabel | Arti | Bawaan |
 |---|---|---|
 | `MODEL_NAME` | model embedding (`Facenet512`, `ArcFace`) | `Facenet512` |
-| `DETECTOR_BACKEND` | detector wajah (`opencv`, `retinaface`, `yunet`) | `opencv` |
+| `DETECTOR_BACKEND` | detector wajah (`opencv`, `retinaface`, `yunet`); dipakai `yunet` sejak 18 Des 2026. **Setelah mengganti, jalankan `scripts/reembed_gallery.py`** | `opencv` |
 | `THRESHOLD` | batas jarak cosine; kosong = bawaan model | kosong |
 | `GALLERY_STRATEGY` | `min` (jarak terkecil) atau `top3` (rata-rata 3 terkecil) | `min` |
 | `CONFIRM_FRAMES` | jumlah frame berturut-turut sebelum absensi tercatat | `3` |
@@ -64,6 +64,8 @@ Isi `.env`:
 3. Di Terminal, dari folder proyek: `bash scripts/setup_mac.sh` (membuat `.venv`, memasang versi yang sama dengan PC Windows, menjalankan tes).
 4. Isi `.env` (password admin dan `SECRET_KEY`, sama seperti di Windows), lalu jalankan `.venv/bin/python -m uvicorn app.main:app --port 8000`.
 5. Izinkan kamera untuk browser di *System Settings → Privacy & Security → Camera*.
+6. Detector `yunet` memakai bobot `face_detection_yunet_2023mar.onnx` (±230 KB). Salin dari `~/.deepface/weights/` di PC ke folder yang sama di Mac
+   bila Mac tidak bisa mengunduhnya sendiri.
 
 Semua perintah lain sama, dengan `.venv/bin/python` menggantikan `.venv\Scripts\python`. **Hanya satu mesin memegang data utama pada satu waktu**:
 setelah anggota mendaftar di Mac, salin `app.db` dan `data/` kembali ke PC sebelum evaluasi. Dua salinan yang diubah bersamaan tidak bisa digabung.
@@ -100,6 +102,10 @@ Hentikan server dengan `Ctrl+C`.
 4. **Tutup sesi dan lihat rekap.** *Rekap Kehadiran* → pilih sesi → *Export CSV* atau *Export XLSX*. Anggota yang tidak hadir tetap tercantum
    sebagai "Tidak hadir".
 5. **Uji satu foto lewat terminal:** `.venv\Scripts\python scripts\identify_one.py <path-foto>`.
+6. **Mengganti detector atau model.** Embedding disimpan bersama nama model, tetapi **tidak** bersama nama detector, padahal detector menentukan
+   potongan wajah. Setelah mengubah `DETECTOR_BACKEND` (atau `MODEL_NAME`) di `.env`: hentikan server, lalu
+   `.venv\Scripts\python scripts\reembed_gallery.py --dry-run` (cek saja) dan `.venv\Scripts\python scripts\reembed_gallery.py`
+   (database dicadangkan otomatis ke `app-backup-<tanggal-jam>.db`). Bila ada satu foto galeri tanpa wajah, database tidak diubah sama sekali.
 
 Dashboard menampilkan rekap kehadiran per anggota, sesi aktif (buka/tutup), konfigurasi model (hanya-baca; ubah lewat `.env`),
 kejadian unknown, absensi terbaru, daftar anggota (registrasi ulang, hapus), dan riwayat sesi.
@@ -192,7 +198,7 @@ app/
   routers/           recognize, auth, pages (halaman admin terlindungi), sessions, persons, config_info
   static/            index.html (kiosk), admin/*.html, css/, js/
   metrics.py         FAR, FRR, EER, confusion matrix (fungsi murni)
-scripts/             make_password_hash, register_from_folder, identify_one, evaluate
+scripts/             make_password_hash, register_from_folder, identify_one, evaluate, reembed_gallery
 tests/               pytest (engine di-mock; foto sungguhan tidak dipakai)
 data/                foto dan galeri (di .gitignore, tidak ikut Git)
 reports/             hasil evaluasi (M4)
@@ -228,13 +234,15 @@ docs/                PRD, urutan prompt, desain UI
 - Proteksi CSRF penuh **di luar cakupan** (aplikasi berjalan lokal); cookie `SameSite=Lax` adalah satu-satunya mitigasi.
 - Tidak ada pembatasan percobaan login. Logout hanya menghapus cookie di browser; cookie yang sudah tersalin tetap berlaku sampai kedaluwarsa.
 - Tidak ada anti-spoofing (foto/layar ponsel bisa mengelabui), tidak ada dukungan CCTV atau banyak kamera, dan hanya satu role (admin).
-- Detector `opencv` (Haar cascade) cepat tetapi lemah untuk wajah miring atau kecil; perbandingan dengan `yunet` dan `retinaface` dilakukan di M4.
+- Detector `opencv` (Haar cascade) cepat tetapi lemah untuk wajah miring atau kecil. Sejak 18 Des 2026 aplikasi memakai `yunet`
+  (hasil evaluasi di `reports/summary.csv`); `retinaface` tidak dievaluasi. Catatan lama tentang `opencv`:
   Di ruangan dengan jendela/tirai bergaris, `opencv` pernah mendeteksi "wajah" palsu yang **lebih besar** dari wajah asli; kiosk lalu memproses
   kotak palsu itu (hasil "Tidak dikenal"). Aturan ukuran di atas tidak menolong kasus ini, dan skor keyakinan `opencv` tidak cukup membedakan.
-- Mode *Ambil otomatis* tidak bisa memastikan arah kepala, senyum, atau kacamata (detector `opencv` hanya memberi kotak wajah). Batas kualitasnya
-  di `app/face/quality.py` adalah penyetelan awal, bukan hasil evaluasi. Penjaga identitasnya hanya mengenali anggota yang sudah punya foto galeri.
+- Mode *Ambil otomatis* tidak bisa memastikan arah kepala, senyum, atau kacamata (hanya kotak wajah yang dipakai). Batas kualitasnya
+  di `app/face/quality.py` disetel dengan `opencv` dan merupakan penyetelan awal, bukan hasil evaluasi. Penjaga identitasnya hanya mengenali anggota yang sudah punya foto galeri.
 - Jangan menjalankan `register_from_folder.py` lagi setelah registrasi lewat web: skrip itu mengganti embedding anggota dengan foto di `data/import`.
-- Kualitas pengenalan **belum diukur**; hasil uji manual dengan beberapa foto bukan pengganti evaluasi.
+- Hasil evaluasi (PC Windows, `reports/`) memakai probe dikenal sedikit (50 foto, 3 anggota) dan threshold dipilih pada data yang sama.
+  Galeri Fariel masih membuat probenya dikenali sebagai Christofer (10 dari 11 probe pada evaluasi YuNet); perlu registrasi ulang.
 
 ## Docker
 
