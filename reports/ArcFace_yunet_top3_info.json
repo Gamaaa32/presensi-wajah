@@ -1,0 +1,71 @@
+{
+  "model": "ArcFace",
+  "detector": "yunet",
+  "created": "2026-12-18T20:31:04",
+  "machine": {
+    "cpu": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+    "system": "Windows-10-10.0.26200-SP0",
+    "python": "3.11.9"
+  },
+  "deepface": "0.0.105",
+  "probe_width": 640,
+  "data_fingerprint": "d5f4ac6e569a1993",
+  "photos": {
+    "gallery/2902565512": 20,
+    "gallery/2902635613": 20,
+    "gallery/2902648553": 20,
+    "known/2902565512": 15,
+    "known/2902635613": 11,
+    "known/2902648553": 24,
+    "unknown/imsfd": 218,
+    "unknown/lfw": 5747,
+    "unknown/local": 1
+  },
+  "no_face_gallery": 0,
+  "multiple_faces": {
+    "unknown": 278
+  },
+  "embeddings_computed_now": 6076,
+  "warnings": [],
+  "strategy": "top3",
+  "gallery_used": {
+    "2902565512": 20,
+    "2902648553": 20,
+    "2902635613": 20
+  },
+  "no_face": {
+    "known": 0,
+    "unknown": 70
+  },
+  "wrong_id_at_eer": 1,
+  "latency_seconds": {
+    "known": {
+      "mean": 0.06327379999973345,
+      "n": 50
+    },
+    "unknown": {
+      "mean": 0.05995179106607047,
+      "n": 5966
+    }
+  },
+  "summary": {
+    "model": "ArcFace",
+    "detector": "yunet",
+    "strategi": "top3",
+    "n_known": 50,
+    "n_unknown": 5966,
+    "threshold_eer": 0.5879561805101373,
+    "eer": 0.004087638979725309,
+    "far": 0.0038551793496480052,
+    "frr": 0.0,
+    "threshold_far_min": 0.47,
+    "far_min": 0.0,
+    "frr_at_far_min": 0.1,
+    "latency_mean": 0.05997940084776648,
+    "latency_sd": 0.010431972566489147,
+    "accuracy": 0.9960106382978723,
+    "precision": 0.6712328767123288,
+    "recall": 0.98,
+    "f1": 0.7967479674796748
+  }
+}
