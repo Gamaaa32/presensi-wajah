@@ -1,8 +1,13 @@
 # PresensiWajah
 
 Sistem absensi berbasis web dengan *open-set face recognition* (proyek mata kuliah Artificial Intelligence, BINUS @Malang).
-Webcam mengenali **4 anggota terdaftar** dan menandai wajah lain sebagai `unknown` berdasarkan jarak (*distance threshold*)
-pada *face embedding* dari model DeepFace yang sudah dilatih (**tidak ada pelatihan CNN**).
+Webcam mengenali **3 anggota terdaftar** dan menandai wajah lain sebagai `unknown` berdasarkan jarak (*distance threshold*)
+pada *face embedding* dari model DeepFace yang sudah dilatih (**tidak melatih CNN dari nol**). Anggota keempat (Efraim Marvel Oentoro)
+tidak didaftarkan dan fotonya dipakai sebagai probe unknown.
+
+Atas permintaan dosen pendamping juga dicoba **training tambahan**: satu lapisan linear 512 × 512 di atas Facenet512 yang dibekukan,
+dilatih dengan triplet loss pada data LFW/IMSFD (`scripts/prepare_train_data.py`, `scripts/train_head.py`). Hasilnya tidak lebih baik
+dari tanpa training, sehingga aplikasi tetap memakai model asli. Rinciannya ada di Lampiran 7 laporan.
 
 - Acuan pengembangan: [docs/PRD.md](docs/PRD.md)
 
@@ -13,8 +18,8 @@ pada *face embedding* dari model DeepFace yang sudah dilatih (**tidak ada pelati
 | M1 | Lingkungan, engine wajah, matcher, impor galeri, uji satu foto | selesai |
 | M2 | Server, `/api/recognize`, halaman absensi (kiosk) | selesai |
 | M3 | Login admin, sesi, rekap, export, registrasi via web, dashboard | selesai |
-| M4 | Evaluasi FAR/FRR/EER dan pemilihan model/threshold, Docker | evaluasi selesai (3 konfigurasi, `reports/`); final ArcFace + yunet, threshold 0,47; Docker belum |
-| M5 | Finalisasi, bahan laporan | belum |
+| M4 | Evaluasi FAR/FRR/EER dan pemilihan model/threshold, Docker | evaluasi selesai (3 konfigurasi, `reports/`); final ArcFace + yunet, threshold 0,47; training tambahan dicoba; Docker dilewati |
+| M5 | Finalisasi, bahan laporan | selesai |
 
 Angka FAR, FRR, EER, dan latensi ada di `reports/summary.csv` (diukur di PC Windows, CPU). Sejak 18 Des 2026 aplikasi memakai
 ArcFace + `yunet` dengan threshold 0,47 (bukan bawaan DeepFace 0,68, yang pada evaluasi menerima terlalu banyak orang asing).
@@ -249,4 +254,5 @@ docs/                PRD, urutan prompt, desain UI
 
 ## Docker
 
-Belum tersedia (M4).
+Dilewati atas keputusan developer (18 Des 2026): Docker Desktop tidak dipasang di PC pengembangan, sehingga
+kriteria keberhasilan 8 (deployment via `docker compose up`) tidak terpenuhi. Aplikasi dijalankan langsung dengan Python (lihat di atas).
