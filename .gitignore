@@ -15,6 +15,5 @@ __pycache__/
 # rahasia
 .env
 
-
 # OS
 .DS_Store
