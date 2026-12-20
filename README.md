@@ -1,4 +1,4 @@
-## PresensiWajah
+# PresensiWajah
 
 Sistem absensi berbasis web dengan *open-set face recognition* (proyek mata kuliah Artificial Intelligence, BINUS @Malang).
 Webcam mengenali **3 anggota terdaftar** dan menandai wajah lain sebagai `unknown` berdasarkan jarak (*distance threshold*)
